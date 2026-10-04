@@ -129,7 +129,15 @@ def evaluate_credential(
     # The algorithm is the right one; now check the key is actually strong by
     # asking the quantum engine rather than trusting the label.
     assessment = quantum_engine.assess(REQUIRED_SIGNATURE_ALGORITHM)
-    if assessment.post_quantum_effective_bits < 128:
+    # None means the engine has no entry for our own required algorithm. That
+    # would be a catalogue bug, and it must deny loudly rather than compare
+    # None < 128 (a TypeError) or wave the credential through.
+    if assessment.post_quantum_effective_bits is None:
+        reasons.append(
+            f"Lattice has no quantum assessment for its own required algorithm "
+            f"{REQUIRED_SIGNATURE_ALGORITHM}; refusing to grant access."
+        )
+    elif assessment.post_quantum_effective_bits < 128:
         reasons.append(
             f"{REQUIRED_SIGNATURE_ALGORITHM} yields only "
             f"{assessment.post_quantum_effective_bits} effective bits, below the 128-bit floor."

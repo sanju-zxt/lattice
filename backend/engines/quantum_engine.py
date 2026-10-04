@@ -97,7 +97,14 @@ _ECC_STRENGTH = {224: 112, 256: 128, 384: 192, 521: 256}
 _NAMED_STRENGTH = {  # curve name -> (display bits, classical strength)
     "ED25519": (256, 128), "X25519": (256, 128),
     "ED448": (448, 224), "X448": (448, 224),
+    # Spellings a scanner actually emits. Every elliptic curve is Shor-broken,
+    # so an unrecognised alias must not be reported as "unassessed" -- that
+    # would understate a curve whose quantum status is well established.
     "SECP256R1": (256, 128), "SECP384R1": (384, 192), "SECP521R1": (521, 256),
+    "SECP256K1": (256, 128), "CURVE25519": (256, 128), "PRIME256V1": (256, 128),
+    "BRAINPOOLP256R1": (256, 128), "BRAINPOOLP384R1": (384, 192),
+    "BRAINPOOLP512R1": (512, 256),
+    "P256": (256, 128), "P384": (384, 192), "P521": (521, 256),
 }
 
 _SYMMETRIC_PATTERNS = (
@@ -114,10 +121,13 @@ _HASH_PATTERNS = (
     ("SHA-224", 224), ("SHA-1", 160), ("MD5", 128),
 )
 
-# Public-key markers, matched against the squeezed form.
+# Public-key markers, matched against the squeezed form. Kept for the composite
+# scanner: these catch public-key families that _NAMED_STRENGTH does not spell
+# out. Named curves are deliberately absent -- they are in _NAMED_STRENGTH, and
+# duplicating them here would let a bare substring outrank a full curve name.
 _ASYMMETRIC_MARKERS = (
     "RSA", "ECDSA", "ECDH", "ECDHHE", "DHE", "DHKE", "DIFFIEHELLMAN",
-    "ED25519", "ED448", "X25519", "X448", "FFDH", "CURVE25519",
+    "ED25519", "ED448", "X25519", "X448", "FFDH",
 )
 
 # Standardised post-quantum algorithms: not weakened by Shor or Grover.
@@ -497,7 +507,10 @@ class QuantumAssessment:
     primitive_family: str
     quantum_algorithm: str
     classical_security_bits: int
-    post_quantum_effective_bits: int
+    # None means "not assessed". It must never be 0: 0 is the sentinel the risk
+    # scorer reads as "broken by Shor", so reporting it for an unrecognised
+    # algorithm would turn an unknown into an existential finding.
+    post_quantum_effective_bits: int | None
     quantum_vulnerable: bool
     severity: str
     rationale: str
@@ -610,13 +623,13 @@ def _assess_primitive(primitive: Primitive) -> QuantumAssessment:
         primitive_family="unknown",
         quantum_algorithm="unknown",
         classical_security_bits=0,
-        post_quantum_effective_bits=0,
+        post_quantum_effective_bits=None,
         quantum_vulnerable=False,
         severity="unknown",
         rationale=(
             f"'{primitive.algorithm}' did not match any primitive in the Lattice catalogue, so "
             f"no quantum assessment was performed. Unrecognised algorithms are reported as "
-            f"unassessed rather than assumed safe."
+            f"unassessed rather than assumed safe or assumed broken."
         ),
     )
 
