@@ -7,16 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-import base64
-import json
 import logging
-import os
 
 from database.connection import get_db
 from database.models import User, ServiceIdentity
 from routers.auth import get_current_user
+from security import secret_store
+from security.secret_store import MasterKeyMissing, require_master_key
 from security.zero_trust import zero_trust, POLICY, evaluate_credential
-from utils import crypto
 
 router = APIRouter(prefix="/zerotrust", tags=["zerotrust"])
 
@@ -29,39 +27,23 @@ _KEM_AAD = b"lattice:zerotrust:kem-secret"
 
 
 def _master_key() -> str:
-    """The at-rest key material, or fail loudly rather than store secrets in the clear.
+    """The at-rest key, or fail loudly rather than store secrets in the clear.
 
-    ``LATTICE_MASTER_KEY`` is treated as raw passphrase material and base64url
-    encoded here, because the sealing primitive derives its AES key by HKDF over
-    the decoded bytes. Accepting an arbitrary operator-chosen string avoids
-    failing at the first enrollment with a bare padding error.
+    Thin wrapper so route code reads as policy rather than key derivation; the
+    sealing itself lives in security.secret_store, shared with the KMS.
     """
-    raw = os.getenv("LATTICE_MASTER_KEY", "").strip()
-    if not raw:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "LATTICE_MASTER_KEY is not set, so workload identity secrets cannot "
-                "be sealed at rest. Refusing to store them in plaintext."
-            ),
-        )
-    return base64.urlsafe_b64encode(raw.encode()).decode()
+    try:
+        return require_master_key()
+    except MasterKeyMissing as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 def _seal(master: str, plaintext: str, aad: bytes) -> str:
-    envelope = crypto.encrypt_data(master, plaintext, aad=aad)
-    return json.dumps(envelope, separators=(",", ":"))
+    return secret_store.seal(plaintext, aad, master=master)
 
 
 def _unseal(master: str, envelope_json: str, aad: bytes) -> str:
-    envelope = json.loads(envelope_json)
-    return crypto.decrypt_data(
-        master,
-        envelope["nonce"],
-        envelope["ciphertext"],
-        envelope["tag"],
-        aad=aad,
-    )
+    return secret_store.unseal(envelope_json, aad, master=master)
 
 
 class EnrollRequest(BaseModel):

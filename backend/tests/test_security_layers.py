@@ -163,6 +163,28 @@ class TestZeroTrustPolicy:
     def test_refusal_explains_why(self):
         assert "Shor" in evaluate_credential("RSA")["reasons"][0]
 
+    def test_suffixed_algorithms_are_recognised_by_family(self):
+        """'RSA-2048' must be explained as RSA, not dismissed as unrecognised."""
+        decision = evaluate_credential("RSA-2048")
+        assert decision["allowed"] is False
+        assert "RSA is refused" in decision["reasons"][0]
+        assert "Shor" in decision["reasons"][0]
+
+    def test_real_cipher_suite_names_are_recognised(self):
+        for suite in ("TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", "ECDHE-RSA-AES128-GCM"):
+            decision = evaluate_credential(suite)
+            assert decision["allowed"] is False
+            assert "Shor" in decision["reasons"][0], suite
+
+    def test_dhe_inside_ecdhe_is_not_matched_on_its_own(self):
+        """Word boundaries: 'ECDHE' must not be reported as bare 'DHE'."""
+        from security.zero_trust import _refused_family
+        assert _refused_family("ECDHE-RSA-AES128-GCM") == "ECDHE"
+        assert _refused_family("DHE") == "DHE"
+        assert _refused_family("DH") == "DH"
+        # a name containing neither must not be forced into a family
+        assert _refused_family("AES-256-GCM") is None
+
 
 class TestZeroTrustService:
     def test_enrolment_generates_real_keys(self):

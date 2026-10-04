@@ -36,6 +36,20 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # noqa: BLE001 - never block startup on this
         logger.warning("Zero Trust: identity restore skipped: %s", exc)
 
+    # Reload KMS keys so a key minted before a deploy can still sign and
+    # decapsulate afterwards. Private keys are unsealed under LATTICE_MASTER_KEY.
+    try:
+        from database.connection import SessionLocal
+        from database.key_store import PostgresKeyStore
+        from security.key_manager import key_manager
+
+        with SessionLocal() as session:
+            loaded = key_manager.restore(PostgresKeyStore(session))
+        if loaded:
+            logger.info("KMS: reloaded %d key(s) from sealed storage", loaded)
+    except Exception as exc:  # noqa: BLE001 - never block startup on this
+        logger.warning("KMS: key restore skipped: %s", exc)
+
     if crypto.has_real_pqc():
         logger.info("Post-quantum backend: %s", crypto.backend_info()["backend"])
     else:

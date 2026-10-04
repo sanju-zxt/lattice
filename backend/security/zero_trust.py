@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 from datetime import datetime, timedelta
 
 from utils import crypto
@@ -74,6 +75,27 @@ POLICY = {
 }
 
 
+def _refused_family(algorithm: str) -> str | None:
+    """The Shor-breakable family an algorithm belongs to, if any.
+
+    Exact names are checked first, then whole-word and delimiter-prefix matches,
+    so "RSA-2048" is recognised as RSA and gets the specific reason rather than a
+    generic "not approved". Word boundaries matter: ``ECDHE-RSA`` must match
+    ECDHE and RSA without "DHE" matching inside "ECDHE".
+    """
+    family = algorithm.strip().upper()
+    if family in REFUSED_ALGORITHMS:
+        return family
+    # "_" is a regex word character, so \bECDHE\b does not match inside
+    # TLS_ECDHE_RSA_*. Normalise every separator to "-" and use explicit
+    # non-alphanumeric lookarounds, so a real cipher suite is still recognised.
+    normalised = re.sub(r"[^A-Z0-9]+", "-", family)
+    for candidate in sorted(REFUSED_ALGORITHMS, key=len, reverse=True):
+        if re.search(rf"(?<![A-Z0-9]){re.escape(candidate)}(?![A-Z0-9])", normalised):
+            return candidate
+    return None
+
+
 def evaluate_credential(
     algorithm: str,
     *,
@@ -88,8 +110,8 @@ def evaluate_credential(
     reasons: list[str] = []
 
     if algorithm.strip().upper() != REQUIRED_SIGNATURE_ALGORITHM:
-        family = algorithm.strip().upper()
-        if family in REFUSED_ALGORITHMS:
+        family = _refused_family(algorithm)
+        if family:
             reasons.append(f"{family} is refused: {REFUSED_ALGORITHMS[family]}")
         else:
             reasons.append(
