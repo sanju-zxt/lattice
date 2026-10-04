@@ -21,6 +21,7 @@ class User(Base):
     keys = relationship("KeyRecord", back_populates="user")
     proxies = relationship("ProxyRecord", back_populates="user")
     certificates = relationship("CertRecord", back_populates="user")
+    service_identities = relationship("ServiceIdentity", back_populates="user")
 
 class Scan(Base):
     __tablename__ = "scans"
@@ -117,3 +118,26 @@ class CertRecord(Base):
     status = Column(String, default="active")
     created_at = Column(DateTime, default=datetime.utcnow)
     user = relationship("User", back_populates="certificates")
+
+class ServiceIdentity(Base):
+    """A workload enrolled in the Zero Trust layer.
+
+    Each enrolled service holds a real ML-DSA-65 signing key (the identity) and
+    a real ML-KEM-768 key encapsulation key (for session key agreement). The
+    access token is a genuine ML-DSA-65 signature over the service name and
+    expiry, not a token this server minted and then trusts because it minted it.
+    """
+    __tablename__ = "service_identities"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"))
+    service_name = Column(String, nullable=False)
+    # base64 ML-DSA-65 public key + the ML-KEM-768 encapsulation key
+    identity_public_key = Column(Text, nullable=False)
+    kem_public_key = Column(Text, nullable=False)
+    # Retained so the server can actually verify the proofs it issues.
+    identity_secret_key = Column(Text, nullable=False)
+    status = Column(String, default="active")
+    enrolled_at = Column(DateTime, default=datetime.utcnow)
+    last_attested_at = Column(DateTime, nullable=True)
+    attestation_count = Column(Integer, default=0)
+    user = relationship("User", back_populates="service_identities")
