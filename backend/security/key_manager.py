@@ -69,23 +69,50 @@ class QuantumKeyManager:
 
     def encapsulate(self, key_id: str) -> dict:
         k = self._get_active(key_id, "kem")
-        return crypto.mlkem_encapsulate(k["public_key"])
+        encaps = crypto.mlkem_encapsulate(k["public_key"])
+        # The shared secret is a function of the secret key, so it is not
+        # returned to the caller; only the KEM ciphertext is.
+        return {kk: v for kk, v in encaps.items() if kk != "shared_secret"}
 
     def decapsulate(self, key_id: str, ciphertext_b64: str) -> dict:
         k = self._get_active(key_id, "kem")
         return {"shared_secret": crypto.mlkem_decapsulate(k["secret_key"], ciphertext_b64)}
 
     def encrypt_with_key(self, key_id: str, plaintext: str) -> dict:
-        encaps = self.encapsulate(key_id)
-        enc = crypto.encrypt_data(encaps["shared_secret"], plaintext)
-        enc["shared_secret"] = encaps["shared_secret"]
-        return enc
+        """Hybrid-seal ``plaintext``: ML-KEM-768 KEM + AES-256-GCM.
 
-    def decrypt_with_key(self, key_id: str, nonce: str, ciphertext: str, tag: str) -> dict:
+        The single encapsulation is what makes the round trip possible, so the
+        KEM ciphertext travels with the sealed payload and decapsulation
+        recovers the same shared secret on the far side.
+        """
         k = self._get_active(key_id, "kem")
         encaps = crypto.mlkem_encapsulate(k["public_key"])
-        pt = crypto.decrypt_data(encaps["shared_secret"], nonce, ciphertext, tag)
-        return {"plaintext": pt}
+        sealed = crypto.encrypt_data(encaps["shared_secret"], plaintext)
+        return {
+            "key_id": key_id,
+            "kem_algorithm": encaps["algorithm"],
+            "kem_ciphertext": encaps["ciphertext"],
+            "algorithm": sealed["algorithm"],
+            "key_derivation": sealed["key_derivation"],
+            "nonce": sealed["nonce"],
+            "ciphertext": sealed["ciphertext"],
+            "tag": sealed["tag"],
+        }
+
+    def decrypt_with_key(
+        self, key_id: str, kem_ciphertext: str, nonce: str, ciphertext: str, tag: str
+    ) -> dict:
+        """Open a payload from :meth:`encrypt_with_key`.
+
+        Recovers the shared secret by decapsulating the KEM ciphertext that was
+        produced alongside the payload. The previous implementation
+        encapsulated a *fresh* secret here and tried to decrypt with it, so it
+        could never succeed.
+        """
+        k = self._get_active(key_id, "kem")
+        shared_secret = crypto.mlkem_decapsulate(k["secret_key"], kem_ciphertext)
+        plaintext = crypto.decrypt_data(shared_secret, nonce, ciphertext, tag)
+        return {"key_id": key_id, "plaintext": plaintext, "algorithm": k["algorithm"]}
 
     def list_keys(self) -> list[dict]:
         rec = sorted(self._store.values(), key=lambda r: r["created_at"], reverse=True)

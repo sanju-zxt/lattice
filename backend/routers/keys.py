@@ -29,6 +29,7 @@ class EncryptRequest(BaseModel):
 
 
 class DecryptRequest(BaseModel):
+    kem_ciphertext: str
     nonce: str
     ciphertext: str
     tag: str
@@ -86,7 +87,9 @@ def encrypt(key_id: str, req: EncryptRequest, user: User = Depends(get_current_u
 @router.post("/{key_id}/decrypt")
 def decrypt(key_id: str, req: DecryptRequest, user: User = Depends(get_current_user)):
     try:
-        return key_manager.decrypt_with_key(key_id, req.nonce, req.ciphertext, req.tag)
+        return key_manager.decrypt_with_key(
+            key_id, req.kem_ciphertext, req.nonce, req.ciphertext, req.tag
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
