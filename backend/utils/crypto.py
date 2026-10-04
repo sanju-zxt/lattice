@@ -142,6 +142,24 @@ def _split_tag(tag: str) -> tuple[str, bytes]:
     return kind, _from_b64(b64)
 
 
+def key_bytes(tag: str) -> bytes:
+    """Return the raw key material from a tagged key.
+
+    Tagged keys look like ``lattice:mlkem-pub:<base64url>``. Anything that needs
+    the actual bytes -- exporting a public key, or checking an object against the
+    sizes in FIPS 203/204 -- must strip the tag first. Note that
+    :func:`unb64u` cannot be used for this: base64 decoding the whole tagged
+    string silently returns plausible-looking garbage, because the literal
+    ``lattice`` in the prefix is itself valid base64.
+    """
+    return _split_tag(tag)[1]
+
+
+def key_kind(tag: str) -> str:
+    """The ``mlkem-pub`` / ``mldsa-sec`` style discriminator of a tagged key."""
+    return _split_tag(tag)[0]
+
+
 # ---------------------------------------------------------------------------
 # ML-DSA-65 digital signatures (FIPS 204)
 # ---------------------------------------------------------------------------

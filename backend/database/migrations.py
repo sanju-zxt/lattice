@@ -36,6 +36,9 @@ _ADDED_COLUMNS: list[tuple[str, str]] = [
     ("findings", "inferred BOOLEAN DEFAULT FALSE"),
     # Risk-scoring transparency.
     ("scans", "risk_breakdown JSON"),
+    # The ML-KEM decapsulation key, sealed at rest, so sessions can be derived
+    # after a restart instead of only within the process that enrolled them.
+    ("service_identities", "kem_secret_key TEXT"),
 ]
 
 

@@ -134,8 +134,11 @@ class ServiceIdentity(Base):
     # base64 ML-DSA-65 public key + the ML-KEM-768 encapsulation key
     identity_public_key = Column(Text, nullable=False)
     kem_public_key = Column(Text, nullable=False)
-    # Retained so the server can actually verify the proofs it issues.
+    # Retained so the server can actually verify the proofs it issues, and so
+    # sessions can be derived after a restart. Both are sealed at rest under
+    # LATTICE_MASTER_KEY; neither is ever returned by a route.
     identity_secret_key = Column(Text, nullable=False)
+    kem_secret_key = Column(Text, nullable=False)
     status = Column(String, default="active")
     enrolled_at = Column(DateTime, default=datetime.utcnow)
     last_attested_at = Column(DateTime, nullable=True)

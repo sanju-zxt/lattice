@@ -34,6 +34,11 @@ EXISTENTIAL_FLOOR = 75
 # Zero means Shor-vulnerable.
 _SHOR_BROKEN_BITS = 0
 
+# A symmetric primitive halved by Grover is only counted as quantum-resistant if
+# it still clears this many effective bits. 128 is the usual floor: below it,
+# "quantum resistant" is not a claim worth making.
+_GROVER_RESISTANT_BITS = 128
+
 
 def _effective_bits(finding: dict) -> int | None:
     """Post-quantum effective bits for a finding, or None if not assessed."""
@@ -85,6 +90,7 @@ def score_breakdown(findings: list[dict]) -> dict:
     existential = 0
     quantum_exposed = 0
     quantum_safe = 0
+    grover_degraded = 0
     unassessed = 0
     existential_assets: list[str] = []
 
@@ -104,7 +110,14 @@ def score_breakdown(findings: list[dict]) -> dict:
             if asset not in existential_assets:
                 existential_assets.append(asset)
         else:
-            quantum_safe += 1
+            # Grover only halves the strength of a symmetric primitive, so a
+            # positive result still has to clear a floor to count as resistant.
+            # Reporting 64-bit AES-128 as "quantum safe" would be exactly the
+            # kind of overstatement this project exists to remove.
+            if bits >= _GROVER_RESISTANT_BITS:
+                quantum_safe += 1
+            else:
+                grover_degraded += 1
             weight = SEVERITY_WEIGHTS.get(level, 1)
 
         weighted += weight
@@ -129,12 +142,15 @@ def score_breakdown(findings: list[dict]) -> dict:
         if floor_applied:
             explanation += (f" Weighted severity alone would have produced {base_score}, which "
                             f"understates the exposure.")
-    elif quantum_exposed == 0 and quantum_safe == len(findings):
-        explanation = (f"All {quantum_safe} assessed assets retain their full post-quantum "
-                       f"strength against Grover's algorithm. No Shor-exposed primitives found.")
-    else:
-        explanation = (f"No Shor-exposed primitives. Weighted severity across {len(findings)} "
-                       f"findings, of which {unassessed} could not be assessed.")
+    elif quantum_exposed == 0 and grover_degraded == 0 and quantum_safe == len(findings):
+        explanation = (f"All {quantum_safe} assessed assets retain at least "
+                       f"{_GROVER_RESISTANT_BITS} effective bits against Grover's algorithm, "
+                       f"and none are exposed to Shor's algorithm.")
+    elif quantum_exposed == 0:
+        explanation = (f"No Shor-exposed primitives, but {grover_degraded} of {len(findings)} assets "
+                       f"fall below {_GROVER_RESISTANT_BITS} effective bits once Grover's algorithm is "
+                       f"accounted for. Weighted severity across {len(findings)} findings, of which "
+                       f"{unassessed} could not be assessed.")
 
     return {
         "risk_score": risk_score,
@@ -146,6 +162,7 @@ def score_breakdown(findings: list[dict]) -> dict:
         "existential_floor_applied": floor_applied,
         "quantum_exposed": quantum_exposed,
         "quantum_safe": quantum_safe,
+        "grover_degraded": grover_degraded,
         "unassessed": unassessed,
         "explanation": explanation,
     }

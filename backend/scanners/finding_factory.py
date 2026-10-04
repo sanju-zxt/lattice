@@ -30,6 +30,11 @@ log = logging.getLogger("lattice.findings")
 
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "safe": 4, "unknown": 5}
 
+# A finding must always say which detector produced it. Defaulting to an empty
+# string let a caller emit a finding with no provenance at all, which reads in a
+# report as a gap nobody noticed. An explicit marker keeps the hole visible.
+UNSPECIFIED_DETECTOR = "unspecified"
+
 # Signatures versus key exchange decide whether a Shor-broken primitive is
 # replaced with ML-DSA-65 or ML-KEM-768.
 _SIGNATURE_HINTS = ("WITHRSA", "WITECDSA", "ECDSA", "CERT", "SIGNATURE", "SIGN",
@@ -94,7 +99,7 @@ def build_finding(
     algorithm: str,
     details: str,
     risk_level: str | None = None,
-    detected_by: str = "",
+    detected_by: str = UNSPECIFIED_DETECTOR,
     effort_days: int | None = None,
     break_year_estimate: str | None = None,
     regulatory_impact: str | None = None,
@@ -177,7 +182,7 @@ def unavailable_finding(
     asset_type: str,
     location: str,
     reason: str,
-    detected_by: str = "",
+    detected_by: str = UNSPECIFIED_DETECTOR,
 ) -> dict[str, Any]:
     """Record that a scan could not run.
 
@@ -214,7 +219,7 @@ def unavailable_finding(
     }
 
 
-def clean_note(*, asset_type: str, location: str, checked: int, detected_by: str = "") -> dict:
+def clean_note(*, asset_type: str, location: str, checked: int, detected_by: str = UNSPECIFIED_DETECTOR) -> dict:
     """Record a successful scan that found nothing vulnerable.
 
     Kept as an explicit finding with ``status: "clean"`` so the PDF report and

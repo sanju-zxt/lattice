@@ -282,9 +282,24 @@ def _severity_rank_of(primitive: Primitive) -> tuple[int, int, int]:
 # ---------------------------------------------------------------------------
 
 def _grover_circuit(n_qubits: int, target: int, iterations: int) -> QuantumCircuit:
-    """Explicit Grover search: phase oracle + amplitude-amplification diffuser."""
+    """Explicit Grover search: phase oracle + amplitude-amplification diffuser.
+
+    Qubit ``i`` holds bit ``i`` of ``target``, and Qiskit renders measurement
+    counts most-significant-qubit first, so the string form of ``target`` is the
+    expected output key.
+    """
     qc = QuantumCircuit(n_qubits, n_qubits)
-    marked = [(target >> (n_qubits - 1 - i)) & 1 for i in range(n_qubits)]
+    # Qubit n-1 holds the most significant bit of target, matching Qiskit's
+    # most-significant-first counts strings, so qubit i holds bit i.
+    #
+    # The oracle below is X**marked . MCZ . X**marked, and MCZ flips the phase
+    # of |111...1>. So marked must conjugate the target onto all-ones, which is
+    # the complement of the target's bits -- hence the ^1.
+    #
+    # Getting this wrong is silent: for targets whose bit pattern is symmetric
+    # under the wrong mapping the oracle still lands on the right state, so the
+    # error only shows up for other targets.
+    marked = [((target >> i) & 1) ^ 1 for i in range(n_qubits)]
 
     qc.h(range(n_qubits))
     for _ in range(iterations):
@@ -316,37 +331,60 @@ def _success_probability(n_qubits: int, target: int, iterations: int, shots: int
 
 @lru_cache(maxsize=4)
 def calibrate_grover(shots: int = 2048) -> dict:
-    """Run real Grover circuits and measure iterations needed per search width.
+    """Run real Grover circuits and measure the iteration count per search width.
 
-    For width ``n`` the unstructured space holds ``N = 2^n`` items. Brute force
-    needs ``N`` queries; Grover needs ``~pi/4 * sqrt(N)``. We execute the circuit
-    at several widths and record the smallest iteration count reaching >=90%
-    success, which empirically recovers the ``pi/4`` coefficient.
+    For width ``n`` the space holds ``N = 2^n`` items. Brute force needs ``N``
+    queries; Grover needs ``~pi/4 * sqrt(N)``. We execute the circuit at several
+    widths, sweeping the iteration count, and take the count that maximises
+    measured success. That optimum sits at ``round(pi/4 * sqrt(N))``, so
+    ``optimum / sqrt(N)`` recovers the pi/4 coefficient.
+
+    The optimum is used rather than "the first count reaching 90% success":
+    success plateaus across several consecutive counts, and taking the first one
+    on the plateau systematically undershoots, which showed up as a measured
+    coefficient of ~0.62 against a theoretical 0.785.
     """
     rows: list[dict] = []
     for n in range(4, 9):
         space = 2 ** n
-        needed = None
         ceiling = int(pi / 4 * sqrt(space)) + 3
+        best_iterations, best_probability = 0, -1.0
+        curve = []
         for iterations in range(0, ceiling):
-            if _success_probability(n, target=0, iterations=iterations, shots=shots) >= 0.90:
-                needed = iterations
-                break
+            p = _success_probability(n, target=0, iterations=iterations, shots=shots)
+            curve.append({"iterations": iterations, "success": round(p, 4)})
+            if p > best_probability:
+                best_iterations, best_probability = iterations, p
         rows.append({
             "qubits": n,
             "search_space": space,
             "classical_queries": space,
-            "grover_iterations_measured": needed,
+            "grover_iterations_measured": best_iterations,
             "grover_iterations_theory": round(pi / 4 * sqrt(space), 2),
-            "speedup": round(space / needed, 2) if needed else None,
+            "measured_success": round(best_probability, 4),
+            "success_curve": curve,
+            "speedup": round(space / best_iterations, 2) if best_iterations else None,
         })
+
     measured = [r["grover_iterations_measured"] / sqrt(r["search_space"])
-                for r in rows if r["grover_iterations_measured"]]
-    coefficient = round(sum(measured) / len(measured), 4) if measured else round(pi / 4, 4)
+                for r in rows if r["grover_iterations_measured"] is not None]
+    if not measured:
+        # Never fall back to the theoretical constant here. Echoing pi/4 as if it
+        # had been measured is precisely the kind of unearned quantum-relevance
+        # claim this project exists to remove: if the circuits did not run, say
+        # so instead of reporting a plausible number.
+        raise RuntimeError(
+            "Grover calibration failed: no search width amplified its target. "
+            "The coefficient is not being reported because it was not measured."
+        )
+    coefficient = round(sum(measured) / len(measured), 4)
     log.info("Grover calibration: coefficient=%s over %d widths", coefficient, len(rows))
     return {
         "coefficient": coefficient,
         "theoretical_coefficient": round(pi / 4, 4),
+        "coefficient_error_pct": round(
+            100 * abs(coefficient - pi / 4) / (pi / 4), 2
+        ),
         "shots": shots,
         "backend": "qiskit-aer",
         "measurements": rows,
@@ -486,8 +524,8 @@ def _grover_iterations(n_bits: int) -> int | None:
 def _assess_primitive(primitive: Primitive) -> QuantumAssessment:
     """Build the assessment for a single (non-composite) primitive."""
     if primitive.family == "asymmetric" and primitive.quantum_algorithm == "Shor":
-        size = (f"{primitive.key_size_bits}-bit " if primitive.key_size_bits
-                else "of unstated modulus size ")
+        size = (f"{primitive.key_size_bits}-bit key size" if primitive.key_size_bits
+                else "key size, which is not stated in the scanned artefact,")
         classical = (f" Its NIST classical equivalent is {primitive.security_bits} bits."
                      if primitive.security_bits else
                      " The key size is not stated in the scanned artefact.")
@@ -504,7 +542,7 @@ def _assess_primitive(primitive: Primitive) -> QuantumAssessment:
             rationale=(
                 f"{primitive.algorithm} rests on integer factorisation or the discrete "
                 f"logarithm problem. Shor's algorithm solves both in polynomial time, so its "
-                f"effective post-quantum security is zero. The {size}key size is irrelevant to "
+                f"effective post-quantum security is zero. The {size} is irrelevant to "
                 f"this: doubling it does not help.{classical} Migrate the handshake to "
                 f"ML-KEM-768 (FIPS 203) and signatures to ML-DSA-65 (FIPS 204)."
             ),

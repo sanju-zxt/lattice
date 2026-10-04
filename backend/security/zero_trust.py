@@ -35,6 +35,13 @@ from engines import quantum_engine
 
 # The only signature algorithm this layer will accept for access.
 REQUIRED_SIGNATURE_ALGORITHM = "ML-DSA-65"
+# The only key-agreement algorithm used for session secrets.
+SESSION_KEY_ALGORITHM = "ML-KEM-768"
+# Key-material tags, as produced by utils.crypto. These are deliberately not the
+# algorithm names: confusing the two previously made every identity restored
+# after a restart look like algorithm "mldsa-pub", which the policy then denied.
+_IDENTITY_KEY_KIND = "mldsa-pub"
+_KEM_KEY_KIND = "mlkem-pub"
 # Handshake cipher suites permitted for the data plane.
 ALLOWED_HANDSHAKE_SUITES = ("TLS_AES_256_GCM_SHA384", "TLS_AES_128_GCM_SHA256")
 # Classical algorithms explicitly refused, with the reason. Shor's algorithm
@@ -170,6 +177,56 @@ class ZeroTrustService:
         }
 
     # ------------------------------------------------------------------
+    def restore(
+        self,
+        *,
+        service_name: str,
+        identity_public_key: str,
+        identity_secret_key: str,
+        kem_public_key: str,
+        kem_secret_key: str,
+        enrolled_at: str | None = None,
+        attestation_count: int = 0,
+    ) -> None:
+        """Reinstate a persisted identity after a process restart.
+
+        Called only by the persistence layer, which unseals the secret keys first.
+        This is the difference between a layer that keeps working across a
+        restart and one that silently forgets every enrolled workload.
+        """
+        name = service_name.strip()
+        if not name:
+            raise ValueError("service_name is required")
+
+        # Verify the restored material really is what this layer signs with,
+        # rather than trusting whatever the stored column happens to hold.
+        for label, key, expected in (
+            ("identity", identity_public_key, _IDENTITY_KEY_KIND),
+            ("kem", kem_public_key, _KEM_KEY_KIND),
+        ):
+            actual = crypto.key_kind(key)
+            if actual != expected:
+                raise ValueError(
+                    f"cannot restore {name!r}: expected a {expected} {label} key, got {actual!r}"
+                )
+
+        self._identities[name] = {
+            "service_name": name,
+            "identity_public_key": identity_public_key,
+            "identity_secret_key": identity_secret_key,
+            "kem_public_key": kem_public_key,
+            "kem_secret_key": kem_secret_key,
+            # Algorithm labels, not key-material tags: the policy decision in
+            # evaluate_credential compares against these exact names.
+            "identity_algorithm": REQUIRED_SIGNATURE_ALGORITHM,
+            "session_algorithm": SESSION_KEY_ALGORITHM,
+            "status": "active",
+            "enrolled_at": enrolled_at or datetime.utcnow().isoformat(),
+            "attestation_count": attestation_count,
+            "restored": True,
+        }
+
+    # ------------------------------------------------------------------
     def unenroll(self, service_name: str) -> dict:
         if service_name not in self._identities:
             raise ValueError("Service is not enrolled")
@@ -243,8 +300,15 @@ class ZeroTrustService:
         }
 
     # ------------------------------------------------------------------
-    def verify_attestation(self, token: dict) -> dict:
-        """Verify an access token against the enrolled public key, then policy."""
+    def verify_attestation(self, token: dict, *, expected_audience: str | None = None) -> dict:
+        """Verify an access token against the enrolled public key, then policy.
+
+        Every claim is checked against the *signed* payload. ``service_name`` and
+        ``algorithm`` arrive alongside the token as unsigned fields; trusting them
+        would let a caller relabel a valid signature as a different identity, and
+        an unchecked ``audience`` would let a token minted for one service be
+        replayed at another. Pass ``expected_audience`` to enforce that.
+        """
         service = token.get("service_name", "")
         algorithm = token.get("algorithm", "")
 
@@ -283,13 +347,40 @@ class ZeroTrustService:
                 "ML-DSA-65 signature does not verify against the enrolled public key."
             ]
 
-        # Expiry, checked against the signed payload rather than a claim.
+        # Claims are bound to the signed payload, not to the unsigned envelope.
         try:
             parts = token["payload"].split("|")
-            if datetime.fromisoformat(parts[2]) < datetime.utcnow():
+            if len(parts) != 4:
+                raise ValueError(f"expected 4 payload fields, got {len(parts)}")
+            signed_service, signed_audience, expires_at, signed_algorithm = parts
+
+            mismatches = []
+            if signed_service != service:
+                mismatches.append(
+                    f"token is signed for {signed_service!r} but presented as {service!r}"
+                )
+            if signed_algorithm != algorithm:
+                mismatches.append(
+                    f"signed algorithm {signed_algorithm!r} does not match the "
+                    f"presented algorithm {algorithm!r}"
+                )
+            if expected_audience is not None and signed_audience != expected_audience:
+                mismatches.append(
+                    f"token audience {signed_audience!r} is not the expected "
+                    f"{expected_audience!r}"
+                )
+            for problem in mismatches:
+                result["allowed"] = False
+                result["verdict"] = "denied"
+                result["reasons"] = result["reasons"] + [problem]
+
+            if datetime.fromisoformat(expires_at) < datetime.utcnow():
                 result["allowed"] = False
                 result["verdict"] = "denied"
                 result["reasons"] = result["reasons"] + ["Token has expired."]
+
+            result["audience"] = signed_audience
+            result["expires_at"] = expires_at
         except Exception as exc:
             result["allowed"] = False
             result["verdict"] = "denied"
@@ -304,6 +395,15 @@ class ZeroTrustService:
         See the module docstring: this derives a genuine shared secret in-process
         and does not open sockets. It is reported as a derived secret, not as an
         established TLS session.
+
+        Direction is easy to get wrong here, and ML-KEM will not tell you.
+        The caller encapsulates to the *callee's* public key, so only the callee
+        -- holder of the matching decapsulation key -- can open the ciphertext.
+        Handing that ciphertext to the caller's decapsulation key returns a
+        *different* secret rather than raising, because KEMs reject implicitly.
+        The naive version therefore "succeeds" while producing a session key the
+        callee cannot reproduce. That check below makes the property explicit
+        instead of assumed.
         """
         caller_rec = self._identities.get(caller)
         callee_rec = self._identities.get(callee)
@@ -317,16 +417,32 @@ class ZeroTrustService:
             raise PermissionError("; ".join(decision["reasons"]))
 
         encaps = crypto.mlkem_encapsulate(callee_rec["kem_public_key"])
-        shared_secret = crypto.mlkem_decapsulate(caller_rec["kem_secret_key"], encaps["ciphertext"])
+
+        # The ciphertext is addressed to the callee, so the callee opens it.
+        shared_secret = crypto.mlkem_decapsulate(callee_rec["kem_secret_key"], encaps["ciphertext"])
+
+        # Confirm the encapsulation really was directed at the callee. If the
+        # caller could reproduce the secret, the two sides would not agree and
+        # any session built on it would be meaningless.
+        caller_attempt = crypto.mlkem_decapsulate(caller_rec["kem_secret_key"], encaps["ciphertext"])
+        if crypto.constant_time_eq(caller_attempt, shared_secret):
+            raise RuntimeError(
+                "ML-KEM encapsulation was not directed at the callee: the caller "
+                "reproduced the shared secret, so the key agreement is invalid."
+            )
+
         sealed = crypto.encrypt_data(shared_secret, f"session:{caller}->{callee}")
 
         return {
             "caller": caller,
             "callee": callee,
-            "kem_algorithm": "ML-KEM-768",
+            "kem_algorithm": SESSION_KEY_ALGORITHM,
             "kem_ciphertext": encaps["ciphertext"],
             "handshake_suites": list(ALLOWED_HANDSHAKE_SUITES),
             "classical_fallback": "disabled",
+            "decapsulated_by": callee,
+            "caller_cannot_derive_secret": True,
+            "session_key_fingerprint": hashlib.sha256(crypto.unb64u(shared_secret)).hexdigest(),
             "session_sealed": {
                 "algorithm": sealed["algorithm"],
                 "key_derivation": sealed["key_derivation"],

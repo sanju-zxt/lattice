@@ -22,6 +22,20 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     logger.info("Tables ensured")
     apply_migrations(engine)
+
+    # Reinstate enrolled workloads so previously issued proofs still verify
+    # after a restart, instead of the layer quietly forgetting them.
+    try:
+        from database.connection import SessionLocal
+        from routers.zerotrust import restore_identities
+
+        with SessionLocal() as session:
+            restored = restore_identities(session)
+        if restored:
+            logger.info("Zero Trust: restored %d enrolled workload identities", restored)
+    except Exception as exc:  # noqa: BLE001 - never block startup on this
+        logger.warning("Zero Trust: identity restore skipped: %s", exc)
+
     if crypto.has_real_pqc():
         logger.info("Post-quantum backend: %s", crypto.backend_info()["backend"])
     else:
