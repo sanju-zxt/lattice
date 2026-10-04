@@ -1,0 +1,113 @@
+# Lattice post-quantum crypto rules for semgrep.
+#
+# These are the rules the code scanner runs when the semgrep CLI is available.
+# They target source-level use of classical asymmetric cryptography, which is
+# what breaks under Shor's algorithm. The Python scanner also carries a
+# regex-based analyser that covers the same ground without semgrep installed;
+# both produce findings through the same factory, so the quantum verdict is
+# computed identically either way.
+rules:
+  - id: lattice-python-rsa-library
+    patterns:
+      - pattern-either:
+          - pattern: import rsa
+          - pattern: from rsa import ...
+          - pattern: from Crypto.PublicKey import RSA
+          - pattern: from Crypto.PublicKey.RSA import ...
+          - pattern: from Cryptodome.PublicKey import RSA
+    message: >-
+      Classical RSA in use. Shor's algorithm solves integer factorisation in
+      polynomial time, so this key exchange or signature is broken against a
+      cryptographically relevant quantum computer regardless of key size.
+      Replace with ML-KEM-768 (FIPS 203) or ML-DSA-65 (FIPS 204).
+    languages: [python]
+    severity: ERROR
+    metadata:
+      category: security
+      lattice_primitive: RSA
+      lattice_quantum_algorithm: Shor
+
+  - id: lattice-python-ecdsa
+    patterns:
+      - pattern-either:
+          - pattern: ec.generate_private_key(...)
+          - pattern: ec.derive_private_key(...)
+          - pattern: from cryptography.hazmat.primitives.asymmetric import ec
+    message: >-
+      Elliptic-curve cryptography in use. The elliptic-curve discrete logarithm
+      problem is broken by Shor's algorithm, so ECDSA/ECDSA signatures and ECDH
+      key exchange are not post-quantum. Replace signatures with ML-DSA-65
+      (FIPS 204) and key exchange with ML-KEM-768 (FIPS 203).
+    languages: [python]
+    severity: ERROR
+    metadata:
+      category: security
+      lattice_primitive: ECDSA
+      lattice_quantum_algorithm: Shor
+
+  - id: lattice-python-small-rsa-modulus
+    patterns:
+      - pattern-either:
+          - pattern: rsa.generate_private_key(..., key_size=$SIZE, ...)
+          - pattern: RSA.generate($SIZE, ...)
+    metavariable-regex:
+      metavariable: $SIZE
+      regex: ^(512|768|1024)$
+    message: >-
+      RSA modulus of $SIZE bits. This is below the 112-bit classical floor in
+      NIST SP 800-57 and is trivially factorable today, let alone quantumly.
+      Use at least RSA-3072 for classical strength, or ML-KEM-768 (FIPS 203) for
+      post-quantum strength.
+    languages: [python]
+    severity: ERROR
+    metadata:
+      category: security
+      lattice_primitive: RSA
+      lattice_quantum_algorithm: Shor
+
+  - id: lattice-js-node-forge-rsa
+    patterns:
+      - pattern-either:
+          - pattern: require("node-forge")
+          - pattern: require("jsrsasign")
+          - pattern: forge.rsa.generateKeyPair(...)
+          - pattern: KJUR.jws.JWS.sign(...)
+    message: >-
+      Classical RSA via node-forge/jsrsasign. Neither library implements ML-DSA
+      or ML-KEM, so anything signed or exchanged with it is Shor-vulnerable.
+      Move to @noble/post-quantum or a native liboqs binding.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      category: security
+      lattice_primitive: RSA
+      lattice_quantum_algorithm: Shor
+
+  - id: lattice-js-rsa-algorithm-identifier
+    patterns:
+      - pattern-regex: (?i)(algorithm|alg|algid)["']?\s*[:=]\s*["'](RS256|RS384|RS512|PS256|PS384|PS512)["']
+    message: >-
+      JWT signed with $1. RSASSA-PKCS1-v1_5 (RS*) and RSA-PSS (PS*) are both
+      Shor-vulnerable, so the token's signature can be forged once a CRQC
+      exists. Use ML-DSA-65 (FIPS 204).
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      category: security
+      lattice_primitive: RSA
+      lattice_quantum_algorithm: Shor
+
+  - id: lattice-weak-hash-for-signature
+    patterns:
+      - pattern-regex: (?i)["'](sha1|sha-1)["']\s*(?:with|\+|,).{0,24}rsa
+    message: >-
+      SHA-1 used in a signature construction. Grover's algorithm reduces SHA-1's
+      160-bit collision resistance to roughly 80 bits of preimage resistance,
+      below the 112-bit floor in NIST SP 800-57. Use SHA-256 or SHA-384 with
+      ML-DSA-65.
+    languages: [python, javascript, typescript]
+    severity: WARNING
+    metadata:
+      category: security
+      lattice_primitive: SHA-1
+      lattice_quantum_algorithm: Grover

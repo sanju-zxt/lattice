@@ -1,0 +1,61 @@
+# Backend
+backend/.env
+backend/__pycache__/
+backend/**/__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+backend/.venv/
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/.env.local
+frontend/out/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Proxy
+proxy/.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+
+# Build
+dist/
+build/
+*.egg-info/
+
+# Test / lint caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secrets — never commit real credentials
+*.pem
+*.key
+!proxy/**/*.example.pem
+secrets/
+*service-account*.json
+
+# Quantum circuit artefacts
+*.qasm
+*.qpy

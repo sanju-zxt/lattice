@@ -1,0 +1,189 @@
+"""Scan orchestration router — start scans, poll progress, run scanner tasks."""
+import asyncio
+import logging
+import uuid
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+from database.connection import get_db
+from database.models import Scan, Finding, User
+from routers.auth import get_current_user
+from engines.risk_scorer import calculate_org_risk_score
+from scanners.network_scanner import scan_network
+from scanners.cert_scanner import scan_certificates
+from scanners.code_scanner import scan_code
+from scanners.container_scanner import scan_containers
+
+router = APIRouter(prefix="/scan", tags=["scan"])
+logger = logging.getLogger(__name__)
+
+
+class ScanRequest(BaseModel):
+    domain: Optional[str] = None
+    github_url: Optional[str] = None
+    scan_network: bool = True
+    scan_code: bool = False
+    scan_certs: bool = True
+    scan_containers: bool = False
+
+
+@router.post("/start")
+def start_scan(
+    req: ScanRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    if not req.domain and not req.github_url:
+        raise HTTPException(status_code=400, detail="Provide at least a domain or GitHub URL")
+
+    scan = Scan(
+        user_id=user.id,
+        domain=req.domain or req.github_url.split("/")[-1] or "unknown",
+        github_url=req.github_url,
+        status="pending",
+    )
+    db.add(scan)
+    db.commit()
+    db.refresh(scan)
+
+    scan_id = str(scan.id)
+    background_tasks.add_task(run_scan_pipeline, scan_id, req.model_dump())
+    logger.info("Started scan %s for %s", scan_id, req.domain or req.github_url)
+    return {"scan_id": scan_id, "status": "queued", "message": "Scan started"}
+
+
+@router.get("/{scan_id}")
+def get_scan_status(
+    scan_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    scan = db.query(Scan).filter(Scan.id == scan_id).first()
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    if str(scan.user_id) != str(user.id):
+        raise HTTPException(status_code=403, detail="Not your scan")
+    return {
+        "scan_id": str(scan.id),
+        "domain": scan.domain,
+        "status": scan.status,
+        "risk_score": scan.risk_score,
+        "network_progress": scan.network_progress or 0,
+        "code_progress": scan.code_progress or 0,
+        "cert_progress": scan.cert_progress or 0,
+        "container_progress": scan.container_progress or 0,
+        "completed_at": scan.completed_at.isoformat() if scan.completed_at else None,
+    }
+
+
+async def run_scan_pipeline(scan_id: str, req: dict):
+    """Execute the scan pipeline in the background, updating progress live."""
+    import datetime
+    import shutil
+    import tempfile
+
+    from database.connection import SessionLocal
+    from database.models import Finding as FindingModel
+    from engines.risk_scorer import count_by_severity, score_breakdown
+
+    # Only pass fields that are actually columns, so extra diagnostic keys on a
+    # finding (items_checked, inferred, components, ...) cannot break the insert.
+    columns = {c.name for c in FindingModel.__table__.columns}
+
+    db = SessionLocal()
+    checkout: str | None = None
+    try:
+        scan = db.query(Scan).filter(Scan.id == scan_id).first()
+        if not scan:
+            return
+        scan.status = "running"
+        db.commit()
+
+        domain = req.get("domain")
+        github_url = req.get("github_url")
+
+        findings: list[dict] = []
+
+        # A repository is cloned at most once and shared by the code and
+        # container scanners, which both need files on disk to say anything true.
+        if github_url and (req.get("scan_code") or req.get("scan_containers")):
+            checkout = tempfile.mkdtemp(prefix="lattice-scan-")
+            try:
+                await asyncio.to_thread(_clone_repo, github_url, checkout)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("clone of %s failed: %s", github_url, exc)
+                shutil.rmtree(checkout, ignore_errors=True)
+                checkout = None
+
+        # -- Container scan (Dockerfiles + manifests) ---------------------
+        if req.get("scan_containers"):
+            scan.container_progress = 10
+            db.commit()
+            findings.extend(await scan_containers(github_url or domain, local_path=checkout))
+            scan.container_progress = 100
+            db.commit()
+
+        # -- Code scan (semgrep / regex) ---------------------------------
+        if req.get("scan_code"):
+            scan.code_progress = 10
+            db.commit()
+            findings.extend(await scan_code(github_url, local_path=checkout))
+            scan.code_progress = 100
+            db.commit()
+
+        # -- Certificate scan (crt.sh) ------------------------------------
+        if req.get("scan_certs"):
+            scan.cert_progress = 10
+            db.commit()
+            findings.extend(await scan_certificates(domain))
+            scan.cert_progress = 100
+            db.commit()
+
+        # -- Network scan (sslyze / TLS) ----------------------------------
+        if req.get("scan_network"):
+            scan.network_progress = 10
+            db.commit()
+            findings.extend(await scan_network(domain))
+            scan.network_progress = 100
+            db.commit()
+
+        # Persist only real vulnerability findings and coverage gaps. Verified
+        # clean notes are kept too, so the audit trail proves what was examined.
+        for finding in findings:
+            db.add(FindingModel(scan_id=scan.id,
+                                **{k: v for k, v in finding.items() if k in columns}))
+        db.commit()
+
+        counts = count_by_severity(findings)
+        breakdown = score_breakdown(findings)
+        scan.critical_count = counts["critical"]
+        scan.high_count = counts["high"]
+        scan.medium_count = counts["medium"]
+        scan.low_count = counts["low"]
+        scan.safe_count = counts["safe"]
+        scan.total_assets = counts["total"]
+        scan.risk_score = breakdown["risk_score"]
+        scan.risk_breakdown = breakdown
+        scan.status = "completed"
+        scan.completed_at = datetime.datetime.utcnow()
+        db.commit()
+        logger.info("Completed scan %s risk=%s (%d assets, %d Shor-exposed)",
+                    scan_id, scan.risk_score, counts["total"], counts["shor_broken"])
+    except Exception as e:
+        scan = db.query(Scan).filter(Scan.id == scan_id).first()
+        if scan:
+            scan.status = "failed"
+            db.commit()
+        logger.error("Scan %s failed: %s", scan_id, str(e))
+    finally:
+        if checkout:
+            shutil.rmtree(checkout, ignore_errors=True)
+        db.close()
+
+
+def _clone_repo(url: str, dest: str) -> None:
+    from git import Repo
+
+    Repo.clone_from(url, dest, depth=1)
