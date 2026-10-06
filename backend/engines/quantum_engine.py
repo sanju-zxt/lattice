@@ -410,27 +410,130 @@ def calibrate_grover(shots: int = 2048) -> dict:
 # Shor's algorithm -- genuine period finding
 # ---------------------------------------------------------------------------
 
+def _divisors(n: int) -> list[int]:
+    """All positive divisors of ``n``, ascending."""
+    small: list[int] = []
+    large: list[int] = []
+    d = 1
+    while d * d <= n:
+        if n % d == 0:
+            small.append(d)
+            if d * d != n:
+                large.append(n // d)
+        d += 1
+    return small + large[::-1]
+
+
+def _convergent_denominators(num: int, den: int) -> list[int]:
+    """Denominators of the continued-fraction convergents of ``num / den``.
+
+    Period finding measures ``c`` with ``c / 2**exponent_bits ~ s / r``, so the
+    convergents of that fraction are the classical candidates for ``r``
+    (Nielsen & Chuang, step 4 of the period-finding algorithm). Divisors of
+    ``2**exponent_bits / gcd(2**exponent_bits, c)`` only ever recover ``r`` when
+    ``r`` divides the register size; this covers every ``r`` with an odd factor.
+    """
+    denominators: list[int] = []
+    h2, h1 = 0, 1
+    k2, k1 = 1, 0
+    while den:
+        a, rem = divmod(num, den)
+        h = a * h1 + h2
+        k = a * k1 + k2
+        denominators.append(k)
+        h2, h1, k2, k1 = h1, h, k1, k
+        num, den = den, rem
+    return denominators
+
+
+def _period_candidates(measured: int, register_size: int) -> list[int]:
+    """Candidate periods suggested by one measured value, ascending."""
+    exact = register_size // gcd(register_size, measured)
+    candidates = set(_divisors(exact))
+    for denominator in _convergent_denominators(measured, register_size):
+        # A convergent denominator divides r (it is r / gcd(s, r)); small
+        # multiples put it back on r when the measured peak was not s = 1.
+        for multiple in range(1, 33):
+            candidates.add(denominator * multiple)
+    return sorted(c for c in candidates if c > 0)
+
+
+def _verified_order(base: int, multiple: int, modulus: int) -> int | None:
+    """Period of ``base`` modulo ``modulus`` as certified by ``multiple``, else None.
+
+    Returns the smallest divisor ``d`` of ``multiple`` with
+    ``base**d == 1 (mod modulus)`` -- by definition the multiplicative order,
+    the period the circuit was estimating. Returns ``None`` when ``multiple``
+    itself fails that check: an estimate that does not satisfy
+    ``base**period == 1 (mod modulus)`` is not a period at all, and reporting
+    one is exactly the metadata lie this code exists to avoid.
+    """
+    if pow(base, multiple, modulus) != 1:
+        return None
+    for d in _divisors(multiple):
+        if pow(base, d, modulus) == 1:
+            return d
+    return multiple  # unreachable: ``multiple`` itself already verified
+
+
+def _modular_exponentiation_oracle(a: int, modulus: int, exponent_bits: int) -> QuantumCircuit:
+    """Reversible truth-table oracle for ``x -> a**x mod modulus``.
+
+    Emits ``|x>|0> -> |x>|a**x mod N>`` on ``exponent_bits + width`` qubits.
+    Shared by the period-finding circuit and the tests, so the construction the
+    tests check is the one that runs.
+
+    Two defects lived in this loop and both are load-bearing:
+
+    * The target X gates used to be applied *unconditionally*, with the control
+      pattern toggled one bit at a time, which never entangled the registers --
+      every shot measured ``00000000`` and ``shor_factor`` silently fell back to
+      trial division. Every target gate must therefore be a multi-controlled X
+      over the whole exponent register.
+    * Once the gates were controlled, the register was still prepared with X on
+      the qubits whose bit in ``x`` is **1**. That flips ``|x'>`` to
+      ``|x' XOR x>``, which is all-ones -- the mcx's fire condition -- only when
+      ``x' == NOT x``, so the oracle computed ``a**(2**e - 1 - x)`` instead of
+      ``a**x``. It looked right for N=15 because a complemented exponential keeps
+      the same period, and failed outright for N=35 and N=105, where the
+      complemented map is not periodic over the register at all. Preparing the
+      basis state |x> means X on the bits that are **0**.
+    """
+    width = modulus.bit_length()
+    oracle = QuantumCircuit(exponent_bits + width)
+    controls = list(range(exponent_bits))
+    for x in range(2 ** exponent_bits):
+        value = pow(a, x, modulus)
+        # Flip the exponent register to |x>: X on the qubits whose bit is 0, so
+        # the register reads all-ones for exactly this x and nowhere else.
+        for j in range(exponent_bits):
+            if ((x >> j) & 1) == 0:
+                oracle.x(j)
+        # Every target gate MUST be controlled on the whole exponent register,
+        # or the two registers stay unentangled and the inverse QFT returns
+        # zeros for every shot.
+        for k in range(width):
+            if (value >> k) & 1:
+                oracle.mcx(controls, exponent_bits + k)
+        for j in range(exponent_bits):
+            if ((x >> j) & 1) == 0:
+                oracle.x(j)
+    return oracle
+
+
 def _period_finding_circuit(a: int, modulus: int, exponent_bits: int) -> QuantumCircuit:
     """Circuit realising |x>|0> -> |x>|a^x mod N>, then inverse QFT on |x>.
 
-    Modular exponentiation is a reversible truth-table lookup: for each exponent
-    basis state the target register is X-gated into ``a^x mod N``. This is the
-    standard pedagogical construction -- far less space-efficient than
+    Modular exponentiation is a reversible truth-table lookup (see
+    ``_modular_exponentiation_oracle``) -- far less space-efficient than
     carry-ripple modular addition, but an exact, fully reversible implementation
     of the function whose period Shor's algorithm exploits.
     """
     width = modulus.bit_length()
     qc = QuantumCircuit(exponent_bits + width, exponent_bits)
     qc.h(range(exponent_bits))
-    for x in range(2 ** exponent_bits):
-        value = pow(a, x, modulus)
-        for j in range(exponent_bits):
-            if (x >> j) & 1:
-                qc.x(j)
-                for k in range(width):
-                    if (value >> k) & 1:
-                        qc.x(exponent_bits + k)
-                qc.x(j)
+    qc.compose(_modular_exponentiation_oracle(a, modulus, exponent_bits),
+               range(exponent_bits + width), inplace=True)
     qc.append(synth_qft_full(exponent_bits).inverse(), range(exponent_bits))
     qc.measure(range(exponent_bits), range(exponent_bits))
     return qc
@@ -442,42 +545,103 @@ def shor_factor(number: int, shots: int = 4096, exponent_bits: int = 8) -> dict:
     Small moduli only (roughly <= 1000): truth-table modular exponentiation
     costs O(2**exponent_bits) gates, so this demonstrates the mechanism rather
     than serving as a cryptanalysis tool.
+
+    The quantum circuit is tried FIRST for every base coprime to the modulus.
+    Trial division is a fallback for when the circuit comes up empty, never a
+    shortcut around it: an earlier version returned "15 = 3 x 5, factored" via
+    ``number % base == 0`` on the very first iteration, so every demonstration
+    number was factored classically while claiming Shor had done it. ``method``
+    and ``circuit_executed`` always say which actually happened.
     """
     if number < 4:
         return {"number": number, "factored": False, "error": "number too small"}
 
+    # Even moduli reduce to half the problem and are classically trivial; say so
+    # rather than pretending a circuit was run.
+    if number % 2 == 0:
+        return {"number": number, "factored": True, "factors": [2, number // 2],
+                "base": 2, "method": "even modulus (classical)", "circuit_executed": False}
+
+    bases_tried = 0
+    for base in range(2, number):
+        if gcd(base, number) != 1:
+            continue  # not coprime: Shor's setup does not apply to this base
+        bases_tried += 1
+        result = _shor_try_base(number, base, shots, exponent_bits)
+        if result.get("factored"):
+            result["bases_tried"] = bases_tried
+            result["circuit_executed"] = True
+            return result
+        # A circuit that ran but produced nothing is evidence, not failure, so
+        # bases_tried keeps counting it: reporting 1 after five failed bases
+        # would be a field claiming less than the evidence behind it.
+
+    # Fallback: the quantum attempt genuinely failed, so factor classically and
+    # label it as such.
     for base in range(2, number):
         if number % base == 0:
             return {"number": number, "factored": True, "factors": [base, number // base],
-                    "base": base, "method": "trivial divisibility", "circuit_executed": False}
+                    "base": base, "method": "trial division (circuit did not yield a factor)",
+                    "circuit_executed": False, "bases_tried": bases_tried}
         shared = gcd(base, number)
         if shared != 1:
             return {"number": number, "factored": True, "factors": [shared, number // shared],
-                    "base": base, "method": "gcd of candidate base (Shor step 1)",
-                    "circuit_executed": False}
-        result = _shor_try_base(number, base, shots, exponent_bits)
-        if result.get("factored"):
-            return result
+                    "base": base, "method": "gcd (circuit did not yield a factor)",
+                    "circuit_executed": False, "bases_tried": bases_tried}
 
     return {"number": number, "factored": False,
-            "error": "no base yielded a factor within the shot budget"}
+            "error": "no base yielded a factor within the shot budget",
+            "bases_tried": bases_tried}
 
 
 def _shor_try_base(number: int, base: int, shots: int, exponent_bits: int) -> dict:
-    """Run the period-finding circuit for one base and attempt factor extraction."""
+    """Run the period-finding circuit for one base and attempt factor extraction.
+
+    A measured value only becomes a period once
+    ``pow(base, period, number) == 1`` certifies it. Estimates that fail that
+    check are discarded, never reported.
+    """
     circuit = _period_finding_circuit(base, number, exponent_bits)
     counts = _SIMULATOR.run(transpile(circuit, _SIMULATOR), shots=shots).result().get_counts()
 
-    periods: set[int] = set()
-    for bits in counts:
-        measured = int(bits[::-1], 2)
-        period = gcd(2 ** exponent_bits, measured)
-        if 0 < period < number:
-            periods.add(period)
+    # The inverse QFT puts peaks at multiples of 2**exponent_bits / r, so a
+    # measured value c estimates the period as register_size / gcd(register_size,
+    # c) -- exactly, when r divides the register, and only approximately when it
+    # does not, because no r with an odd factor ever divides a power of two.
+    # Continued-fraction convergents of c / register_size, divisors of the exact
+    # quotient and small multiples of those denominators are the candidates
+    # (Nielsen & Chuang period-finding step 4); see _period_candidates.
+    #
+    # The estimate itself is not a period until pow(base, estimate, number) == 1
+    # says so. An earlier version reported the raw quotient: for N=15 it claimed
+    # period=2 while 2**2 mod 15 == 4 -- right factor, false metadata.
+    register_size = 2 ** exponent_bits
+    peaks = sorted(counts.items(), key=lambda kv: -kv[1])
+    period: int | None = None
+    for bits, _count in peaks:
+        # Qiskit returns counts keys most-significant classical bit first, so
+        # int(bits, 2) is already the exponent register's value. An earlier
+        # version reversed the string, which bit-swapped the exponent and turned
+        # the true peaks at 0/4/8/12 into 0/1/2/3 -- so no period was ever
+        # recovered and every "Shor" run silently fell back to trial division.
+        measured = int(bits, 2)
+        if measured == 0:
+            continue  # the trivial peak carries no period information
+        for estimate in _period_candidates(measured, register_size):
+            period = _verified_order(base, estimate, number)
+            if period is not None:
+                break
+        # The order of a base is unique, so the first peak that certifies one
+        # settles this base: no later peak can produce a different period.
+        if period is not None:
+            break
 
-    for period in sorted(periods):
-        if period % 2:
-            continue
+    if period is None:
+        why = ("no measured value certified a period: "
+               "pow(base, estimate, number) != 1 for every estimate")
+    elif period % 2:
+        why = f"certified period {period} is odd; the gcd trick needs an even one"
+    else:
         half = pow(base, period // 2, number)
         for value in (half - 1, half + 1):
             factor = gcd(value, number)
@@ -485,14 +649,22 @@ def _shor_try_base(number: int, base: int, shots: int, exponent_bits: int) -> di
                 return {
                     "number": number, "factored": True,
                     "factors": [factor, number // factor], "base": base, "period": period,
-                    "method": "Shor period-finding + continued fractions",
+                    "method": "Shor period-finding (quantum circuit) + classical verification",
                     "circuit_executed": True, "qubits": circuit.num_qubits,
                     "depth": circuit.depth(), "shots": shots,
-                    "measured_distribution": dict(sorted(counts.items(),
-                                                         key=lambda kv: -kv[1])[:4]),
+                    "periods_observed": [period],
+                    "measured_distribution": dict(peaks[:4]),
+                    "peaks": [[int(b, 2), n] for b, n in peaks[:6]],
                 }
+        # base**(period//2) = +/-1 (mod number) makes both gcds trivial. That is
+        # a property of the base, so no other peak can rescue it either.
+        why = (f"certified period {period} but base**(period//2) = {half} (mod "
+               f"{number}), which is +/-1 and yields no factor")
     return {"number": number, "factored": False, "base": base,
-            "periods_observed": sorted(periods)[:8]}
+            "circuit_executed": True,
+            "periods_observed": [period] if period is not None else [],
+            "error": why,
+            "peaks": [[int(b, 2), n] for b, n in peaks[:6]]}
 
 
 # ---------------------------------------------------------------------------

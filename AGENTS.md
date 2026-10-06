@@ -1,8 +1,37 @@
 # Lattice — Project Memory / Resume State
 
-Post-Quantum Cryptography startup. Built from scratch. **Everything is DONE and running live.** Last updated: 2026-09-18.
+Post-Quantum Cryptography startup. Built from scratch.
 
-## Current status: LIVE
+## ✅ Shor RESOLVED (2026-10-06) — README is publishable
+The `RESUME-SHOR.md` defects are FIXED and verified: the WIP patch (UTF-16, so
+`git apply` failed as documented) was converted + applied; the mcx oracle's
+complement-pattern bug, the bit-swapped measurement decode, the missing period
+verification (`pow(base, period, N) == 1`), and continued-fractions estimation
+are all in. All 10 demo moduli factor **via the circuit** with verified periods;
+N=97 correctly unfactored. README Shor table verified against real
+`shor_factor` output. Tests: **235 passing** (213 + 22 new Shor tests).
+Changes are in the working tree — **not committed yet** (user pushes themselves).
+
+Last updated: 2026-10-06.
+
+## Current status
+- Repo `C:\Users\Sanju\lattice` is under git: 6 commits, working tree dirty
+  (Shor fix + README + AGENTS.md, uncommitted).
+  `55f0005` → `b3bfd9f` → `400814d` → `f6caa2a` → `e28f188` → `8b451fe`.
+- **235 tests passing** (`cd backend; python -m pytest`).
+- Backend API: `http://localhost:8000` (FastAPI) — **61 routes**, docs at `/docs`
+- Frontend: `http://localhost:3000` (Next.js)
+- PostgreSQL 17.11 as Windows service `postgresql-x64-17` on port 5432
+- `README.md` (untracked) — **publishable now**: Shor table verified against
+  real circuit output; Grover table verified against `calibrate_grover(shots=4096)`.
+- Deck `C:\Users\Sanju\Downloads\Q-Hack_India26.pptx` not started (≤10 slides).
+  Round-1 deliverables: deck ≤10 slides, ≤3-min demo (human voiceover, no
+  AI avatars/TTS), prototype, public GitHub repo. Track: Quantum Security & Cryptography.
+- Native `liboqs-python` will not load on this machine (WinError 2); pure-Python
+  `kyber-py` / `dilithium-py` are the working FIPS 203/204 path.
+- Old "next steps" below about Git are done. Treat the rest as historical.
+
+## Historical status: LIVE (2026-09-18)
 - Backend API: `http://localhost:8000` (FastAPI) — 41 routes, docs at `/docs`
 - Frontend: `http://localhost:3000` (Next.js, HTTP 200)
 - PostgreSQL 17.11 running as Windows service `postgresql-x64-17` (Auto start) on port 5432

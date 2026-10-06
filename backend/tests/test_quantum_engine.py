@@ -16,6 +16,15 @@ import pytest
 from engines import quantum_engine as qe
 
 
+def _multiplicative_order(a: int, n: int) -> int:
+    """Smallest k > 0 with a**k == 1 (mod n). gcd(a, n) must be 1."""
+    value, order = 1, 0
+    while value != 1 or order == 0:
+        value = value * a % n
+        order += 1
+    return order
+
+
 class TestClassification:
     @pytest.mark.parametrize(
         "algorithm,expected_family",
@@ -151,6 +160,103 @@ class TestShorCircuits:
         for f in factors:
             assert n % f == 0
             assert f > 1
+
+    @pytest.mark.slow
+    @pytest.mark.parametrize("n", [15, 21, 33, 35, 39, 55, 91, 65, 85, 93])
+    def test_the_quantum_circuit_actually_factors(self, n):
+        """The defect this guards: trial division short-circuited the circuit.
+
+        ``shor_factor`` used to return "15 = 3 x 5" from ``number % base == 0``
+        on its first iteration, so every demonstration number was factored
+        classically while the product claimed Shor had done it. The whole test
+        suite passed, because none of them checked this.
+        """
+        result = qe.shor_factor(n, shots=2048)
+        assert result.get("circuit_executed") is True, (
+            f"{n} was factored by {result.get('method')!r} without running the circuit"
+        )
+        assert "quantum circuit" in result["method"]
+
+    @pytest.mark.slow
+    @pytest.mark.parametrize("n", [15, 21, 33, 35, 39, 55, 91])
+    def test_reported_period_is_a_genuine_period(self, n):
+        """The recovered period must actually satisfy a**period == 1 (mod n).
+
+        This is the strong check: a value that is merely a plausible power of two
+        would pass a "is it positive" assertion but is not a period at all.
+        """
+        result = qe.shor_factor(n, shots=2048)
+        period = result.get("period")
+        base = result.get("base")
+        assert period, f"{n} produced no period"
+        assert pow(base, period, n) == 1, (
+            f"{base}**{period} mod {n} = {pow(base, period, n)}, not 1"
+        )
+
+    @pytest.mark.slow
+    def test_period_finding_distribution_is_peaked_not_uniform(self):
+        """A flat histogram means the QFT step is not entangling the registers."""
+        result = qe._shor_try_base(15, 2, 2048, 4)
+        assert result.get("circuit_executed") is True
+        peaks = result.get("peaks")
+        assert peaks, "no measurement distribution recorded"
+        values = {p[0] for p in peaks}
+        # Derive the peak positions rather than recalling them: the order of 2
+        # modulo 15 is 4, and the inverse QFT puts peaks at the multiples of
+        # 2**exponent_bits // order. Hard-coded positions went stale once the
+        # measurement decoding was corrected.
+        exponent_bits = 4
+        order = _multiplicative_order(2, 15)
+        step = 2 ** exponent_bits // order
+        expected = set(range(0, 2 ** exponent_bits, step))
+        assert values <= expected, f"peaks {sorted(values)} outside {sorted(expected)}"
+        assert values - {0}, "only the trivial peak at 0 appeared"
+        # Four values out of sixteen possible ones, each holding about a quarter
+        # of the shots: peaked, not uniform.
+        assert max(n for _, n in peaks) >= 0.15 * 2048, f"peaks were {peaks}"
+
+    @pytest.mark.slow
+    @pytest.mark.parametrize(
+        "base,modulus,exponent_bits",
+        [(2, 15, 4), (2, 15, 8), (3, 35, 4), (7, 105, 4)],
+    )
+    def test_modular_exponentiation_oracle_is_exact(self, base, modulus, exponent_bits):
+        """The oracle must compute |x>|0> -> |x>|a^x mod N> exactly.
+
+        The defects this guards: the target-register X gates used to be applied
+        unconditionally (registers never entangled, every shot returned zero),
+        and once they were controlled the exponent register was prepared with X
+        on the bits set to 1 -- which makes the mcx fire for NOT x, not x, so the
+        oracle computed a**(2**e - 1 - x). That hides behind N=15 and breaks
+        N=35 and N=105 outright.
+        """
+        from qiskit import QuantumCircuit, transpile
+
+        width = modulus.bit_length()
+        oracle = qe._modular_exponentiation_oracle(base, modulus, exponent_bits)
+
+        for x in range(min(2 ** exponent_bits, 8)):
+            circuit = QuantumCircuit(exponent_bits + width, exponent_bits + width)
+            for j in range(exponent_bits):
+                if (x >> j) & 1:
+                    circuit.x(j)
+            circuit.compose(oracle, inplace=True)
+            circuit.measure(range(exponent_bits + width), range(exponent_bits + width))
+            counts = qe._SIMULATOR.run(
+                transpile(circuit, qe._SIMULATOR), shots=16
+            ).result().get_counts()
+            # Qiskit's key is most-significant bit first with qubit q carrying
+            # weight 2**q, so the exponent register is the low exponent_bits of
+            # int(key, 2) and the value register the rest. Reversing the string
+            # bit-swapped both and made a wrong oracle look right for N=15.
+            measured = int(max(counts, key=counts.get), 2)
+            assert (measured & ((1 << exponent_bits) - 1)) == x, (
+                f"exponent register came back as {measured & ((1 << exponent_bits) - 1)} for x={x}"
+            )
+            got = (measured >> exponent_bits) & ((1 << width) - 1)
+            assert got == pow(base, x, modulus), (
+                f"{base}^{x} mod {modulus} came out as {got}"
+            )
 
     @pytest.mark.slow
     def test_shor_finds_both_prime_factors(self):
