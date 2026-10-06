@@ -68,6 +68,59 @@ app = FastAPI(
                 "engines.quantum_engine (Shor + Grover).",
     version="1.1.0",
     lifespan=lifespan,
+    swagger_ui_parameters={
+        "deepLinking": True,
+        "filter": True,
+        "displayRequestDuration": True,
+        "docExpansion": "list",
+        "defaultModelsExpandDepth": 1,
+        "persistAuthorization": True,
+        "customSiteTitle": "Lattice — API",
+        "customCss": """
+            body { background: #080C18 !important; }
+            .swagger-ui { font-family: Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+            .swagger-ui .topbar { display: none; }
+            .swagger-ui .info { margin: 20px 0; }
+            .swagger-ui .info .title { color: #00D4FF !important; }
+            .swagger-ui .info .description p { color: #9aa4bf !important; }
+            .swagger-ui .scheme-container {
+                background: #0A0F1E !important;
+                border: 1px solid #1c2438 !important;
+                border-radius: 12px !important;
+                box-shadow: none !important;
+            }
+            .swagger-ui .opblock-tag-section h3 { color: #e6eaf5 !important; }
+            .swagger-ui .opblock-tag { color: #9aa4bf !important; }
+            .swagger-ui .opblock { border: 1px solid #1c2438 !important; background: #0A0F1E !important; border-radius: 12px !important; margin: 12px 0 !important; }
+            .swagger-ui .opblock-summary { padding: 12px 16px !important; }
+            .swagger-ui .opblock-summary-method { border-radius: 8px !important; font-weight: 600 !important; }
+            .swagger-ui .opblock .opblock-summary-description { color: #9aa4bf !important; }
+            .swagger-ui .tab-header .tab-item.active h4 span { color: #00D4FF !important; }
+            .swagger-ui .btn { border-radius: 8px !important; font-weight: 600 !important; }
+            .swagger-ui .btn.try-out__control { background: transparent !important; color: #00D4FF !important; border-color: #1c2438 !important; }
+            .swagger-ui .btn-control { background: #131a2e !important; color: #cdd5e5 !important; }
+            .swagger-ui .parameters-col_name, .swagger-ui .parameters-col_description { color: #9aa4bf !important; }
+            .swagger-ui .parameter__name { color: #e6eaf5 !important; }
+            .swagger-ui .parameter__type { color: #6b7690 !important; }
+            .swagger-ui input[type=text], .swagger-ui textarea, .swagger-ui select {
+                background: #080C18 !important; color: #e6eaf5 !important;
+                border-color: #1c2438 !important; border-radius: 8px !important;
+            }
+            .swagger-ui .responses-inner h4, .swagger-ui .responses-inner h5 { color: #e6eaf5 !important; }
+            .swagger-ui .response-col_status { color: #00D4FF !important; }
+            .swagger-ui .response-links a { color: #00D4FF !important; }
+            .swagger-ui .model-box { background: #080C18 !important; }
+            .swagger-ui .model { color: #9aa4bf !important; }
+            .swagger-ui table thead tr th { color: #9aa4bf !important; border-color: #1c2438 !important; }
+            .swagger-ui table tbody tr td { border-color: #1c2438 !important; }
+            .swagger-ui .wrapper { padding: 0 24px 48px !important; }
+            .swagger-ui .information-container { padding: 24px 0 !important; }
+            ::-webkit-scrollbar { width: 8px; height: 8px; }
+            ::-webkit-scrollbar-track { background: #0A0F1E; }
+            ::-webkit-scrollbar-thumb { background: #1f2b4d; border-radius: 4px; }
+            ::-webkit-scrollbar-thumb:hover { background: #00D4FF; }
+        """,
+    },
 )
 
 # CORS — tighten to your Vercel domain in production (Phase 6).
