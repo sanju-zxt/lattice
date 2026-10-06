@@ -3,6 +3,21 @@ import { useState } from "react";
 import Link from "next/link";
 import api from "@/lib/api";
 
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="panel p-4">
+      <div className="eyebrow">{label}</div>
+      <div className="tnum mt-2 text-lg text-lattice-text">{value}</div>
+    </div>
+  );
+}
+
+function statusPill(status: string) {
+  if (status === "active") return "pill pill-ok";
+  if (status === "revoked") return "pill pill-crit";
+  return "pill";
+}
+
 export default function KeysPage() {
   const [keyType, setKeyType] = useState("signing");
   const [keys, setKeys] = useState<any[]>([]);
@@ -18,7 +33,7 @@ export default function KeysPage() {
 
   const create = async () => {
     const { data } = await api.post("/keys/create", { key_type: keyType, purpose: "application" });
-    setMsg(`✅ Created ${data.key_type} key ${data.key_id} (${data.algorithm})`);
+    setMsg(`Created ${data.key_type} key ${data.key_id} (${data.algorithm})`);
     fetchList();
   };
 
@@ -29,96 +44,173 @@ export default function KeysPage() {
         setSignResult({ ...data, action: "sign" });
       } else if (action === "rotate") {
         const { data } = await api.post(`/keys/${keyId}/rotate`);
-        setMsg(`🔄 ${data.status}: ${data.old_key} → ${data.new_key}`);
+        setMsg(`${data.status}: ${data.old_key} → ${data.new_key}`);
         fetchList();
       } else if (action === "revoke") {
         const { data } = await api.post(`/keys/${keyId}/revoke`);
-        setMsg(`⛔ ${data.status}`);
+        setMsg(`${data.status}`);
         fetchList();
       }
     } catch (err: any) {
-      setMsg("❌ " + (err.response?.data?.detail || "Operation failed"));
+      setMsg(err.response?.data?.detail || "Operation failed");
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#080C18] text-white p-8">
-      <div className="max-w-4xl mx-auto">
-        <Link href="/layer" className="text-[#00D4FF] text-sm mb-6 inline-block">← All Layers</Link>
-        <h1 className="text-3xl font-bold mb-2">🔑 Lattice KMS</h1>
-        <p className="text-gray-400 mb-8">Central quantum-safe key service — creation, signing, key encapsulation, rotation, revocation. Secrets stay memory-only; you call them by ID.</p>
+  const activeCount = keys.filter((k) => k.status === "active").length;
+  const signingCount = keys.filter((k) => k.key_type === "signing").length;
+  const kemCount = keys.filter((k) => k.key_type === "kem").length;
 
-        <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6 mb-6">
-          <h2 className="text-lg font-bold mb-4">Create a key</h2>
-          <div className="flex items-end gap-4 flex-wrap">
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">Key type</label>
-              <div className="flex gap-2">
-                {["signing", "kem"].map((t) => (
-                  <button key={t} onClick={() => setKeyType(t)}
-                    className={`px-4 py-2 rounded-lg border text-sm font-medium capitalize ${
-                      keyType === t ? "border-[#00D4FF] bg-[#00D4FF]/10 text-[#00D4FF]" : "border-gray-700 text-gray-400"
-                    }`}>
-                    {t} {t === "signing" ? "(ML-DSA-65)" : "(ML-KEM-768)"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <button onClick={create} className="bg-[#00D4FF] text-[#080C18] font-bold px-6 py-3 rounded-lg hover:bg-[#00B8D9]">
-              + Create key
-            </button>
+  return (
+    <div className="min-h-screen bg-lattice-bg text-lattice-text">
+      <div className="mx-auto max-w-6xl px-6 lg:px-10 py-10">
+        <Link href="/layer" className="inline-block eyebrow transition-colors hover:text-lattice-muted">
+          ← All layers
+        </Link>
+
+        <header className="mt-6 fade-up">
+          <div className="flex items-center gap-4">
+            <span className="eyebrow">Layer 02 · KMS</span>
+            <span className="h-px flex-1 bg-lattice-line" />
           </div>
-          {msg && <p className="text-sm mt-4">{msg}</p>}
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight">Lattice KMS</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-lattice-muted">
+            Central quantum-safe key service — creation, signing, rotation, revocation. Secrets stay sealed at rest; you call them by ID.
+          </p>
+        </header>
+
+        <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Stat label="Total keys" value={String(keys.length)} />
+          <Stat label="Active" value={String(activeCount)} />
+          <Stat label="Signing" value={String(signingCount)} />
+          <Stat label="KEM" value={String(kemCount)} />
         </div>
 
-        <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6 mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold">Key inventory</h2>
-            <button onClick={fetchList} className="text-sm text-[#00D4FF]">Load keys</button>
-          </div>
-          {keys.length ? (
-            <div className="space-y-3">
-              {keys.map((k) => (
-                <div key={k.key_id} className={`border rounded-xl p-4 ${k.status === "active" ? "border-gray-800" : "border-gray-800 opacity-50"}`}>
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div>
-                      <span className="font-mono text-sm font-bold">{k.key_id}</span>
-                      <span className="ml-3 text-xs text-gray-500">{k.algorithm} · {k.key_type} · {k.purpose}</span>
-                    </div>
-                    <span className={`text-xs px-2 py-1 rounded-full ${
-                      k.status === "active" ? "bg-green-500/20 text-[#00FF88]" : "bg-gray-500/20 text-gray-400"
-                    }`}>{k.status}</span>
-                  </div>
-                  <div className="flex items-center gap-2 mt-3 flex-wrap">
-                    {k.key_type === "signing" && (
-                      <>
-                        <button onClick={() => { setSelected(k.key_id); act(k.key_id, "sign"); }}
-                          className="text-xs bg-[#080C18] border border-[#7C3AED] text-[#7C3AED] px-3 py-1.5 rounded-lg hover:bg-[#7C3AED]/10">Sign test message</button>
-                        <button onClick={() => window.prompt("Message to verify signature against", signMsg)}
-                          className="text-xs bg-[#080C18] border border-gray-700 text-gray-300 px-3 py-1.5 rounded-lg hover:border-gray-500">Verify</button>
-                      </>
-                    )}
-                    <button onClick={() => act(k.key_id, "rotate")} className="text-xs bg-[#080C18] border border-[#FFD700] text-[#FFD700] px-3 py-1.5 rounded-lg hover:bg-[#FFD700]/10">↻ Rotate</button>
-                    <button onClick={() => act(k.key_id, "revoke")} className="text-xs bg-[#080C18] border border-[#FF4444] text-[#FF4444] px-3 py-1.5 rounded-lg hover:bg-[#FF4444]/10">Revoke</button>
-                  </div>
-                  {selected === k.key_id && (
-                    <div className="mt-3 flex gap-2">
-                      <input value={signMsg} onChange={(e) => setSignMsg(e.target.value)} placeholder="Message to sign"
-                        className="flex-1 bg-[#080C18] border border-gray-700 rounded-lg px-3 py-2 text-xs focus:border-[#7C3AED] focus:outline-none" />
-                      <button onClick={() => act(k.key_id, "sign")} className="text-xs bg-[#7C3AED] text-white px-4 rounded-lg">Sign</button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : <p className="text-gray-500 text-sm">No keys yet. Create your first ML-DSA-65 signing key.</p>}
+        <div className="mt-6 space-y-4">
+          {msg && <div className="panel-2 px-4 py-3 text-sm leading-6 text-lattice-muted">{msg}</div>}
 
-          {signResult && (
-            <div className="mt-4 bg-[#080C18] border border-gray-800 rounded-lg p-4">
-              <div className="text-xs text-gray-500 mb-1">Signed with {signResult.key_id} · {signResult.algorithm}</div>
-              <div className="font-mono text-xs break-all">{signResult.signature}</div>
+          <section className="panel p-6">
+            <div className="eyebrow">Key generation</div>
+            <h2 className="mt-1.5 text-base font-semibold">Create a key</h2>
+            <div className="mt-5 flex flex-wrap items-end gap-4">
+              <div>
+                <div className="eyebrow mb-2">Key type</div>
+                <div className="flex gap-2">
+                  {["signing", "kem"].map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setKeyType(t)}
+                      className={`rounded-lg border px-4 py-2.5 text-xs font-medium transition-colors ${
+                        keyType === t
+                          ? "border-lattice-cyan/60 bg-lattice-cyan/10 text-lattice-cyan"
+                          : "border-lattice-line text-lattice-muted hover:border-lattice-lineStrong hover:text-lattice-text"
+                      }`}
+                    >
+                      {t} {t === "signing" ? "(ML-DSA-65)" : "(ML-KEM-768)"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button onClick={create} className="btn btn-primary">Create key</button>
             </div>
-          )}
+          </section>
+
+          <section className="panel p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="eyebrow">Inventory</div>
+                <h2 className="mt-1.5 text-base font-semibold">Key inventory</h2>
+              </div>
+              <button onClick={fetchList} className="btn btn-ghost text-xs px-3.5 py-2">Load keys</button>
+            </div>
+
+            {keys.length ? (
+              <div className="mt-5 overflow-x-auto">
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th className="first:pl-0 last:pr-0">Key</th>
+                      <th className="first:pl-0 last:pr-0">Algorithm</th>
+                      <th className="first:pl-0 last:pr-0">Type</th>
+                      <th className="first:pl-0 last:pr-0">Status</th>
+                      <th className="first:pl-0 last:pr-0 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keys.map((k) => (
+                      <tr key={k.key_id} className={k.status !== "active" ? "opacity-60" : ""}>
+                        <td className="first:pl-0 last:pr-0 tnum text-xs">{k.key_id}</td>
+                        <td className="first:pl-0 last:pr-0 text-lattice-muted">{k.algorithm}</td>
+                        <td className="first:pl-0 last:pr-0 text-lattice-muted">{k.key_type} · {k.purpose}</td>
+                        <td className="first:pl-0 last:pr-0">
+                          <span className={statusPill(k.status)}>{k.status}</span>
+                        </td>
+                        <td className="first:pl-0 last:pr-0 text-right whitespace-nowrap">
+                          <div className="inline-flex gap-3 text-xs">
+                            {k.key_type === "signing" && (
+                              <>
+                                <button
+                                  onClick={() => { setSelected(k.key_id); act(k.key_id, "sign"); }}
+                                  className="text-lattice-muted transition-colors hover:text-lattice-cyan hover:underline underline-offset-4"
+                                >
+                                  Sign
+                                </button>
+                                <button
+                                  onClick={() => window.prompt("Message to verify signature against", signMsg)}
+                                  className="text-lattice-muted transition-colors hover:text-lattice-text hover:underline underline-offset-4"
+                                >
+                                  Verify
+                                </button>
+                              </>
+                            )}
+                            <button
+                              onClick={() => act(k.key_id, "rotate")}
+                              className="text-lattice-muted transition-colors hover:text-lattice-warn hover:underline underline-offset-4"
+                            >
+                              Rotate
+                            </button>
+                            <button
+                              onClick={() => act(k.key_id, "revoke")}
+                              className="text-lattice-muted transition-colors hover:text-lattice-crit hover:underline underline-offset-4"
+                            >
+                              Revoke
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {selected && keys.some((k) => k.key_id === selected) && (
+                      <tr>
+                        <td colSpan={5} className="first:pl-0 last:pr-0">
+                          <div className="flex flex-col gap-2 sm:flex-row">
+                            <input
+                              value={signMsg}
+                              onChange={(e) => setSignMsg(e.target.value)}
+                              placeholder="Message to sign"
+                              className="field flex-1 py-2 text-xs"
+                            />
+                            <button onClick={() => act(selected, "sign")} className="btn btn-primary text-xs px-3.5 py-2">
+                              Sign
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="mt-5 text-sm text-lattice-dim">
+                No keys loaded. Load your inventory, or create your first ML-DSA-65 signing key.
+              </p>
+            )}
+
+            {signResult && (
+              <div className="panel-2 mt-4 p-4">
+                <div className="eyebrow">Signature · {signResult.key_id} · {signResult.algorithm}</div>
+                <div className="tnum mt-2 break-all text-xs text-lattice-muted">{signResult.signature}</div>
+              </div>
+            )}
+          </section>
         </div>
       </div>
     </div>

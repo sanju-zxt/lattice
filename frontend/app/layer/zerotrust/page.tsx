@@ -22,6 +22,24 @@ type Policy = {
   notes: string[];
 };
 
+function Stat({ label, value, tone = "text-lattice-text" }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="panel p-4">
+      <div className="eyebrow">{label}</div>
+      <div className={`tnum mt-2 text-lg ${tone}`}>{value}</div>
+    </div>
+  );
+}
+
+function KV({ label, value, tone = "text-lattice-text" }: { label: string; value: any; tone?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-lattice-line py-3 last:border-b-0">
+      <span className="eyebrow">{label}</span>
+      <span className={`tnum break-all text-right text-sm ${tone}`}>{value}</span>
+    </div>
+  );
+}
+
 export default function ZeroTrustPage() {
   const [service, setService] = useState("");
   const [services, setServices] = useState<Service[]>([]);
@@ -104,106 +122,135 @@ export default function ZeroTrustPage() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#080C18] text-white p-8">
-      <div className="max-w-4xl mx-auto">
-        <Link href="/layer" className="text-[#00D4FF] text-sm mb-6 inline-block">← All Layers</Link>
-        <h1 className="text-3xl font-bold mb-2">🚪 Lattice Zero Trust</h1>
-        <p className="text-gray-400 mb-8">
-          Post-quantum workload identity. Enrolling a service generates a real ML-DSA-65 signing key and an
-          ML-KEM-768 encapsulation key; access proofs are real ML-DSA-65 signatures, and the policy engine
-          denies any credential signed by an algorithm Shor&apos;s algorithm breaks.
-        </p>
+  const proofCount = services.reduce((n, s) => n + (s.attestation_count || 0), 0);
 
-        <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6 mb-6">
-          <h2 className="text-lg font-bold mb-4">Enroll a service</h2>
-          <div className="flex gap-3">
-            <input value={service} onChange={(e) => setService(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && enroll()}
-              placeholder="billing-api.internal"
-              className="flex-1 bg-[#080C18] border border-gray-700 rounded-lg px-4 py-3 focus:border-[#FFD700] focus:outline-none" />
-            <button onClick={enroll} disabled={busy}
-              className="bg-[#FFD700] text-[#080C18] font-bold px-6 rounded-lg hover:bg-[#e6c200] disabled:opacity-50">
-              {busy ? "Enrolling..." : "Enroll"}
-            </button>
+  return (
+    <div className="min-h-screen bg-lattice-bg text-lattice-text">
+      <div className="mx-auto max-w-6xl px-6 lg:px-10 py-10">
+        <Link href="/layer" className="inline-block eyebrow transition-colors hover:text-lattice-muted">
+          ← All layers
+        </Link>
+
+        <header className="mt-6 fade-up">
+          <div className="flex items-center gap-4">
+            <span className="eyebrow">Layer 05 · Zero Trust</span>
+            <span className="h-px flex-1 bg-lattice-line" />
           </div>
-          {msg && <p className="text-sm mt-4 text-gray-300">{msg}</p>}
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight">Lattice Zero Trust</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-lattice-muted">
+            Post-quantum workload identity. Enrolling generates a real ML-DSA-65 identity key and an ML-KEM-768 session key; policy denies any credential signed by an algorithm Shor breaks.
+          </p>
+        </header>
+
+        <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Stat label="Enrolled" value={String(services.length)} />
+          <Stat label="Proofs issued" value={String(proofCount)} />
+          <Stat label="Identity" value={policy?.identity_algorithm ?? "—"} tone={policy ? "text-lattice-text" : "text-lattice-dim"} />
+          <Stat label="Session keys" value={policy?.session_key_algorithm ?? "—"} tone={policy ? "text-lattice-text" : "text-lattice-dim"} />
         </div>
 
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6">
-            <h3 className="font-bold mb-4">Enrolled services</h3>
-            {services.length ? (
-              <div className="space-y-2">
-                {services.map((s) => (
-                  <div key={s.service_name} className="border border-gray-800 rounded-lg px-4 py-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="h-2 w-2 rounded-full bg-[#00FF88]" />
-                        <span className="font-mono text-sm">{s.service_name}</span>
-                      </div>
-                      <div className="flex gap-3">
-                        <button onClick={() => attest(s.service_name)} className="text-xs text-[#00D4FF] hover:underline">
-                          Attest
-                        </button>
-                        <button onClick={() => remove(s.service_name)} className="text-xs text-[#FF4444] hover:underline">
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                    <div className="text-xs text-gray-500 mt-2 font-mono">
-                      {s.identity_algorithm} identity &middot; {s.session_algorithm} session &middot;{" "}
-                      {s.post_quantum_effective_bits} effective bits &middot; {s.attestation_count} proofs
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : <p className="text-gray-500 text-sm">No services enrolled.</p>}
-          </div>
+        <div className="mt-6 space-y-4">
+          {msg && <div className="panel-2 px-4 py-3 text-sm leading-6 text-lattice-muted">{msg}</div>}
 
-          <div className="space-y-6">
-            <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6">
-              <h3 className="font-bold mb-4">Identity policy</h3>
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between border border-gray-800 rounded-lg px-4 py-3">
-                  <span className="text-gray-400">Auth primitive</span>
-                  <span className="font-mono text-[#FFD700]">{policy?.identity_algorithm ?? "..."}</span>
-                </div>
-                <div className="flex justify-between border border-gray-800 rounded-lg px-4 py-3">
-                  <span className="text-gray-400">Handshake ciphers</span>
-                  <span className="font-mono text-xs">{(policy?.handshake_suites ?? []).join(", ")}</span>
-                </div>
-                <div className="flex justify-between border border-gray-800 rounded-lg px-4 py-3">
-                  <span className="text-gray-400">Session keys</span>
-                  <span className="font-mono text-[#00D4FF]">{policy?.session_key_algorithm ?? "..."}</span>
-                </div>
-                <div className="flex justify-between border border-gray-800 rounded-lg px-4 py-3">
-                  <span className="text-gray-400">Classical fallback</span>
-                  <span className="font-mono text-[#FF4444]">{policy?.classical_fallback ?? "..."}</span>
-                </div>
-                <div className="flex justify-between border border-gray-800 rounded-lg px-4 py-3">
-                  <span className="text-gray-400">Proof lifetime</span>
-                  <span className="font-mono text-xs">{policy ? `${policy.token_lifetime_seconds}s` : "..."}</span>
-                </div>
-              </div>
-              <p className="text-xs text-gray-500 mt-4">
-                Refused: {(policy?.refused_algorithms ?? []).join(", ")}.
-              </p>
+          <section className="panel p-6">
+            <div className="eyebrow">Enrollment</div>
+            <h2 className="mt-1.5 text-base font-semibold">Enroll a service</h2>
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <input
+                value={service}
+                onChange={(e) => setService(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && enroll()}
+                placeholder="billing-api.internal"
+                className="field flex-1"
+              />
+              <button onClick={enroll} disabled={busy} className="btn btn-primary">
+                {busy ? "Enrolling…" : "Enroll"}
+              </button>
             </div>
+          </section>
 
-            <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6">
-              <h3 className="font-bold mb-3">Try the policy engine</h3>
-              <p className="text-xs text-gray-500 mb-3">
+          <section className="panel p-6">
+            <div className="eyebrow">Inventory</div>
+            <h2 className="mt-1.5 text-base font-semibold">Enrolled services</h2>
+
+            {services.length ? (
+              <div className="mt-5 overflow-x-auto">
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th className="first:pl-0 last:pr-0">Service</th>
+                      <th className="first:pl-0 last:pr-0">Identity</th>
+                      <th className="first:pl-0 last:pr-0">Session</th>
+                      <th className="first:pl-0 last:pr-0">Bits</th>
+                      <th className="first:pl-0 last:pr-0">Proofs</th>
+                      <th className="first:pl-0 last:pr-0 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {services.map((s) => (
+                      <tr key={s.service_name}>
+                        <td className="first:pl-0 last:pr-0 tnum text-xs">{s.service_name}</td>
+                        <td className="first:pl-0 last:pr-0 tnum text-xs text-lattice-muted">{s.identity_algorithm}</td>
+                        <td className="first:pl-0 last:pr-0 tnum text-xs text-lattice-muted">{s.session_algorithm}</td>
+                        <td className="first:pl-0 last:pr-0 tnum">{s.post_quantum_effective_bits}</td>
+                        <td className="first:pl-0 last:pr-0 tnum">{s.attestation_count}</td>
+                        <td className="first:pl-0 last:pr-0 text-right whitespace-nowrap">
+                          <div className="inline-flex gap-3 text-xs">
+                            <button
+                              onClick={() => attest(s.service_name)}
+                              className="text-lattice-muted transition-colors hover:text-lattice-cyan hover:underline underline-offset-4"
+                            >
+                              Attest
+                            </button>
+                            <button
+                              onClick={() => remove(s.service_name)}
+                              className="text-lattice-muted transition-colors hover:text-lattice-crit hover:underline underline-offset-4"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="mt-5 text-sm text-lattice-dim">No services enrolled.</p>
+            )}
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="panel p-6">
+              <div className="eyebrow">Authority</div>
+              <h2 className="mt-1.5 text-base font-semibold">Identity policy</h2>
+              <div className="mt-4">
+                <KV label="Auth primitive" value={policy?.identity_algorithm ?? "…"} />
+                <KV label="Handshake ciphers" value={(policy?.handshake_suites ?? []).join(", ") || "…"} />
+                <KV label="Session keys" value={policy?.session_key_algorithm ?? "…"} />
+                <KV label="Classical fallback" value={policy?.classical_fallback ?? "…"} />
+                <KV label="Proof lifetime" value={policy ? `${policy.token_lifetime_seconds}s` : "…"} />
+              </div>
+              <p className="mt-4 text-xs leading-5 text-lattice-dim">
+                Refused: {(policy?.refused_algorithms ?? []).join(", ") || "…"}
+              </p>
+            </section>
+
+            <section className="panel p-6">
+              <div className="eyebrow">Policy probe</div>
+              <h2 className="mt-1.5 text-base font-semibold">Try the policy engine</h2>
+              <p className="mt-2 text-xs leading-5 text-lattice-dim">
                 Ask the authority what it would do with a given signature algorithm.
               </p>
-              <div className="flex gap-3">
-                <input value={probe} onChange={(e) => setProbe(e.target.value)}
-                  className="flex-1 bg-[#080C18] border border-gray-700 rounded-lg px-4 py-2 font-mono text-sm focus:border-[#FFD700] focus:outline-none" />
-                <button onClick={checkPolicy} className="bg-[#00D4FF] text-[#080C18] font-bold px-4 rounded-lg">
-                  Check
-                </button>
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                <input
+                  value={probe}
+                  onChange={(e) => setProbe(e.target.value)}
+                  className="field flex-1 font-mono"
+                />
+                <button onClick={checkPolicy} className="btn btn-primary">Check</button>
               </div>
-            </div>
+            </section>
           </div>
         </div>
       </div>

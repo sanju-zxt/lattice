@@ -3,6 +3,18 @@ import { useState } from "react";
 import Link from "next/link";
 import api from "@/lib/api";
 
+const SCOPE_OPTIONS = ["network", "code", "certs", "all"];
+
+const PROGRESS_STEPS = [
+  { key: "network", label: "Network / TLS" },
+  { key: "cert", label: "Certificates" },
+  { key: "code", label: "Source Code" },
+  { key: "container", label: "Containers" },
+];
+
+const scopeLabel = (type: string) =>
+  type === "certs" ? "Certificates" : type === "all" ? "Full scan" : type;
+
 export default function ScanPage() {
   const [domain, setDomain] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
@@ -57,76 +69,128 @@ export default function ScanPage() {
   const overallProgress = Math.round((progress.network + progress.code + progress.cert + progress.container) / 4);
 
   return (
-    <div className="min-h-screen bg-[#080C18] text-white p-8">
-      <div className="max-w-3xl mx-auto">
-        <Link href="/dashboard" className="text-[#00D4FF] text-sm mb-6 inline-block">← Back to Dashboard</Link>
-        <h1 className="text-3xl font-bold mb-2">Start Quantum Security Scan</h1>
-        <p className="text-gray-400 mb-8">Scan your infrastructure for quantum-vulnerable cryptography</p>
+    <div className="min-h-screen bg-lattice-bg text-lattice-text">
+      <div className="max-w-2xl mx-auto px-6 py-12">
+        <Link href="/dashboard" className="text-sm text-lattice-muted hover:text-lattice-text">
+          ← Back to dashboard
+        </Link>
+
+        <header className="mt-6 mb-8 fade-up">
+          <div className="eyebrow mb-3">New scan</div>
+          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">
+            Start a quantum security scan
+          </h1>
+          <p className="text-lattice-muted text-sm mt-2 leading-relaxed">
+            Lattice enumerates the cryptography actually present in your target, then
+            assesses each primitive against Shor&apos;s and Grover&apos;s algorithms.
+          </p>
+        </header>
 
         {!scanning ? (
-          <form onSubmit={startScan} className="space-y-6">
-            <div>
-              <label className="block text-sm font-medium mb-2">Domain</label>
-              <input type="text" value={domain} onChange={(e) => setDomain(e.target.value)}
-                placeholder="example.com"
-                className="w-full bg-[#0A0F1E] border border-gray-700 rounded-lg px-4 py-3 focus:border-[#00D4FF] focus:outline-none" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">GitHub URL (optional)</label>
-              <input type="text" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)}
-                placeholder="https://github.com/org/repo"
-                className="w-full bg-[#0A0F1E] border border-gray-700 rounded-lg px-4 py-3 focus:border-[#00D4FF] focus:outline-none" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Scan Type</label>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {["network", "code", "certs", "all"].map((type) => (
-                  <button key={type} type="button" onClick={() => setScanType(type)}
-                    className={`p-3 rounded-lg border text-sm font-medium capitalize transition ${
-                      scanType === type ? "border-[#00D4FF] bg-[#00D4FF]/10 text-[#00D4FF]" : "border-gray-700 bg-[#0A0F1E] text-gray-400 hover:border-gray-500"
-                    }`}>
-                    {type === "certs" ? "Certificates" : type === "all" ? "Full Scan" : type}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {error && <p className="text-[#FF4444] text-sm">{error}</p>}
-            <button type="submit" className="w-full bg-[#00D4FF] text-[#080C18] font-bold py-3 rounded-lg hover:bg-[#00B8D9] transition">
-              Start Scan
-            </button>
-          </form>
-        ) : (
-          <div className="space-y-6">
-            <div className="bg-[#0A0F1E] border border-gray-700 rounded-lg p-6">
-              <div className="flex items-center justify-between mb-4">
-                <span className="text-lg font-bold">Scanning {domain || "repository"}...</span>
-                <span className="text-[#00D4FF] font-mono">{overallProgress}%</span>
-              </div>
-              <div className="w-full bg-gray-800 rounded-full h-3 mb-6">
-                <div className="bg-[#00D4FF] h-3 rounded-full transition-all duration-500" style={{ width: `${overallProgress}%` }} />
+          <form onSubmit={startScan} className="panel shadow-panel p-6 fade-up">
+            <div className="space-y-6">
+              <div>
+                <label htmlFor="scan-domain" className="eyebrow block mb-2">01 — Domain</label>
+                <input
+                  id="scan-domain"
+                  type="text"
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                  placeholder="example.com"
+                  className="field"
+                />
               </div>
 
-              <div className="space-y-4">
-                {[
-                  { key: "network", label: "Network / TLS", icon: "🌐" },
-                  { key: "cert", label: "Certificates", icon: "🔒" },
-                  { key: "code", label: "Source Code", icon: "💻" },
-                  { key: "container", label: "Containers", icon: "📦" },
-                ].map(({ key, label, icon }) => (
-                  <div key={key} className="flex items-center gap-3">
-                    <span className="text-lg">{icon}</span>
-                    <span className="text-sm text-gray-300 w-32">{label}</span>
-                    <div className="flex-1 bg-gray-800 rounded-full h-2">
-                      <div className={`h-2 rounded-full transition-all duration-500 ${
-                        progress[key as keyof typeof progress] >= 100 ? "bg-[#00FF88]" : "bg-[#00D4FF]"
-                      }`} style={{ width: `${progress[key as keyof typeof progress]}%` }} />
+              <div>
+                <label htmlFor="scan-repo" className="eyebrow block mb-2">02 — Repository (optional)</label>
+                <input
+                  id="scan-repo"
+                  type="text"
+                  value={githubUrl}
+                  onChange={(e) => setGithubUrl(e.target.value)}
+                  placeholder="https://github.com/org/repo"
+                  className="field"
+                />
+              </div>
+
+              <div>
+                <div className="eyebrow mb-2">03 — Scope</div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {SCOPE_OPTIONS.map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setScanType(type)}
+                      aria-pressed={scanType === type}
+                      className={`px-3 py-2.5 rounded-lg border text-sm capitalize transition text-left ${
+                        scanType === type
+                          ? "border-lattice-cyan/60 bg-lattice-cyan/[0.07] text-lattice-cyan font-medium"
+                          : "border-lattice-line bg-lattice-panel2 text-lattice-muted hover:border-white/20 hover:text-lattice-text"
+                      }`}
+                    >
+                      {scopeLabel(type)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {error && (
+                <p className="border-l border-lattice-crit/60 pl-3 text-sm text-lattice-crit">{error}</p>
+              )}
+
+              <button type="submit" className="btn btn-primary w-full">Start scan</button>
+            </div>
+          </form>
+        ) : (
+          <div className="fade-up">
+            <div className="panel shadow-panel p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="eyebrow mb-1.5">Scanning</div>
+                  <div className="font-medium truncate">{domain || githubUrl || "target"}</div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="pill pill-accent">in progress</span>
+                  <span className="tnum text-xl leading-none">{overallProgress}%</span>
+                </div>
+              </div>
+
+              <div className="mt-5 h-1.5 rounded-full bg-lattice-bg overflow-hidden">
+                <div
+                  className="h-full bg-lattice-cyan transition-all duration-500"
+                  style={{ width: `${overallProgress}%` }}
+                />
+              </div>
+
+              <div className="mt-6 border-t border-lattice-line pt-5 space-y-4">
+                {PROGRESS_STEPS.map((step, i) => {
+                  const value = progress[step.key as keyof typeof progress] ?? 0;
+                  const done = value >= 100;
+                  return (
+                    <div key={step.key}>
+                      <div className="flex items-center justify-between mb-1.5 gap-4">
+                        <span className="eyebrow">
+                          {String(i + 1).padStart(2, "0")} — {step.label}
+                        </span>
+                        <span className={`tnum text-xs ${done ? "text-lattice-ok" : "text-lattice-muted"}`}>
+                          {value}%
+                        </span>
+                      </div>
+                      <div className="h-1 rounded-full bg-lattice-bg overflow-hidden">
+                        <div
+                          className={`h-full transition-all duration-500 ${done ? "bg-lattice-ok" : "bg-lattice-cyan"}`}
+                          style={{ width: `${value}%` }}
+                        />
+                      </div>
                     </div>
-                    <span className="text-xs text-gray-500 w-10 text-right">{progress[key as keyof typeof progress]}%</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
-            <p className="text-gray-500 text-sm text-center">Scanning... You'll be redirected to results when complete.</p>
+
+            <p className="text-xs text-lattice-dim text-center mt-4">
+              You&apos;ll be redirected to the results when the scan completes.
+            </p>
           </div>
         )}
       </div>

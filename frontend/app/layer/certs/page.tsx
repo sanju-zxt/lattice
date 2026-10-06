@@ -3,6 +3,24 @@ import { useState } from "react";
 import Link from "next/link";
 import api from "@/lib/api";
 
+function Stat({ label, value, tone = "text-lattice-text" }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="panel p-4">
+      <div className="eyebrow">{label}</div>
+      <div className={`tnum mt-2 text-lg ${tone}`}>{value}</div>
+    </div>
+  );
+}
+
+function KV({ label, value, tone = "text-lattice-text" }: { label: string; value: any; tone?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-lattice-line py-3 last:border-b-0">
+      <span className="eyebrow">{label}</span>
+      <span className={`tnum break-all text-right text-sm ${tone}`}>{value}</span>
+    </div>
+  );
+}
+
 export default function CertsPage() {
   const [domain, setDomain] = useState("");
   const [days, setDays] = useState(90);
@@ -22,78 +40,144 @@ export default function CertsPage() {
     e.preventDefault();
     const { data } = await api.post("/certs/issue", { domain, days });
     setCert(data);
-    setMsg(`✅ ML-DSA-65 certificate issued for ${domain}`);
+    setMsg(`Certificate issued for ${domain}`);
     load();
   };
 
   return (
-    <div className="min-h-screen bg-[#080C18] text-white p-8">
-      <div className="max-w-4xl mx-auto">
-        <Link href="/layer" className="text-[#00D4FF] text-sm mb-6 inline-block">← All Layers</Link>
-        <h1 className="text-3xl font-bold mb-2">📜 Lattice CA</h1>
-        <p className="text-gray-400 mb-8">Issue X.509 certificates signed with ML-DSA-65 — the signature survives a quantum computer.</p>
+    <div className="min-h-screen bg-lattice-bg text-lattice-text">
+      <div className="mx-auto max-w-6xl px-6 lg:px-10 py-10">
+        <Link href="/layer" className="inline-block eyebrow transition-colors hover:text-lattice-muted">
+          ← All layers
+        </Link>
 
-        <div className="grid md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6 md:col-span-2">
-            <h2 className="text-lg font-bold mb-4">Issue a certificate</h2>
-            <form onSubmit={issue} className="flex flex-col sm:flex-row gap-3">
-              <input type="text" value={domain} onChange={(e) => setDomain(e.target.value)} required placeholder="api.yourcompany.com"
-                className="flex-1 bg-[#080C18] border border-gray-700 rounded-lg px-4 py-3 focus:border-[#00D4FF] focus:outline-none" />
-              <input type="number" value={days} onChange={(e) => setDays(Number(e.target.value))} min={1} max={365}
-                className="w-24 bg-[#080C18] border border-gray-700 rounded-lg px-4 py-3 text-center focus:border-[#00D4FF] focus:outline-none" title="Days valid" />
-              <button type="submit" className="bg-[#00FF88] text-[#080C18] font-bold px-6 rounded-lg hover:bg-[#00d973]">Issue</button>
-            </form>
-            {msg && <p className="text-sm mt-4">{msg}</p>}
-
-            {cert && (
-              <div className="mt-6 bg-[#080C18] border border-[#00FF88]/40 rounded-xl p-5">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="font-mono text-sm font-bold">Serial {cert.certificate_id}</span>
-                  <span className="text-xs bg-green-500/20 text-[#00FF88] px-2 py-1 rounded-full">ACTIVE</span>
-                </div>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div><span className="text-gray-500 text-xs block">Subject</span><span className="font-mono">CN={cert.domain}</span></div>
-                  <div><span className="text-gray-500 text-xs block">Signature algorithm</span><span className="font-mono text-[#00FF88]">{cert.algorithm}</span></div>
-                  <div><span className="text-gray-500 text-xs block">Valid until</span><span>{new Date(cert.not_after).toLocaleDateString()}</span></div>
-                  <div><span className="text-gray-500 text-xs block">Key usage</span><span>digitalSignature, keyEncipherment</span></div>
-                </div>
-              </div>
-            )}
+        <header className="mt-6 fade-up">
+          <div className="flex items-center gap-4">
+            <span className="eyebrow">Layer 04 · CA</span>
+            <span className="h-px flex-1 bg-lattice-line" />
           </div>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight">Lattice CA</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-lattice-muted">
+            Real X.509 issuance, each certificate paired with a separate ML-DSA-65 attestation. The certificate stays classical; the attestation carries the post-quantum signature.
+          </p>
+        </header>
 
-          <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6">
-            <h2 className="text-lg font-bold mb-4">Root CA</h2>
-            {caInfo ? (
-              <div>
-                <div className="text-sm">{caInfo.subject}</div>
-                <div className="text-xs text-gray-500 mt-1">Signature: <span className="text-[#00FF88]">{caInfo.algorithm}</span></div>
-                <div className="bg-[#080C18] border border-gray-800 rounded-lg p-3 mt-3">
-                  <div className="text-xs text-gray-500 mb-1">Public key (root)</div>
-                  <div className="font-mono text-[10px] text-[#00D4FF] break-all">{caInfo.public_key}</div>
-                </div>
-              </div>
-            ) : <button onClick={load} className="text-sm text-[#00D4FF]">Load CA info</button>}
-          </div>
+        <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Stat label="Issued" value={String(issued.length)} />
+          <Stat label="Validity" value={`${days} D`} />
+          <Stat label="Attestation" value="ML-DSA-65" />
+          <Stat label="Root signature" value="ECDSA P-256" />
         </div>
 
-        <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold">Issued certificates</h2>
-            <button onClick={load} className="text-sm text-[#00D4FF]">Refresh</button>
-          </div>
-          {issued.length ? (
-            <div className="space-y-2">
-              {issued.map((c) => (
-                <div key={c.certificate_id} className="flex items-center justify-between border border-gray-800 rounded-lg px-4 py-3">
-                  <div>
-                    <div className="font-semibold">{c.domain}</div>
-                    <div className="text-xs text-gray-500 font-mono">#{c.certificate_id} · {c.algorithm}</div>
-                  </div>
-                  <span className="text-xs text-[#00FF88]">{c.expiry ? "Valid" : "Active"}</span>
+        <div className="mt-6 space-y-4">
+          {msg && <div className="panel-2 px-4 py-3 text-sm leading-6 text-lattice-muted">{msg}</div>}
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <section className="panel p-6 lg:col-span-2">
+              <div className="eyebrow">Issuance</div>
+              <h2 className="mt-1.5 text-base font-semibold">Issue a certificate</h2>
+              <form onSubmit={issue} className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <label className="eyebrow mb-2 block">Common name</label>
+                  <input
+                    type="text"
+                    value={domain}
+                    onChange={(e) => setDomain(e.target.value)}
+                    required
+                    placeholder="api.yourcompany.com"
+                    className="field"
+                  />
                 </div>
-              ))}
+                <div>
+                  <label className="eyebrow mb-2 block">Days valid</label>
+                  <input
+                    type="number"
+                    value={days}
+                    onChange={(e) => setDays(Number(e.target.value))}
+                    min={1}
+                    max={365}
+                    title="Days valid"
+                    className="field w-24 text-center"
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary">Issue</button>
+              </form>
+
+              {cert && (
+                <div className="panel-2 mt-5 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="tnum text-sm">Serial {cert.certificate_id}</span>
+                    <span className="pill pill-ok">ACTIVE</span>
+                  </div>
+                  <div className="mt-2">
+                    <KV label="Subject" value={`CN=${cert.domain}`} />
+                    <KV label="Signature algorithm" value={cert.algorithm} />
+                    <KV label="Valid until" value={new Date(cert.not_after).toLocaleDateString()} />
+                    <KV label="Key usage" value="digitalSignature, keyEncipherment" />
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="panel p-6">
+              <div className="eyebrow">Root of trust</div>
+              <h2 className="mt-1.5 text-base font-semibold">Root CA</h2>
+              {caInfo ? (
+                <div className="mt-4">
+                  <KV label="Subject" value={caInfo.subject} />
+                  <KV label="Signature" value={caInfo.algorithm} tone="text-lattice-cyan" />
+                  <div className="panel-2 mt-4 p-3">
+                    <div className="eyebrow">Public key · root</div>
+                    <div className="tnum mt-2 break-all text-[11px] leading-4 text-lattice-cyan">{caInfo.public_key}</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <p className="text-sm text-lattice-dim">Root details are fetched on demand.</p>
+                  <button onClick={load} className="btn btn-ghost mt-4 text-xs px-3.5 py-2">Load CA info</button>
+                </div>
+              )}
+            </section>
+          </div>
+
+          <section className="panel p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="eyebrow">Inventory</div>
+                <h2 className="mt-1.5 text-base font-semibold">Issued certificates</h2>
+              </div>
+              <button onClick={load} className="btn btn-ghost text-xs px-3.5 py-2">Refresh</button>
             </div>
-          ) : <p className="text-gray-500 text-sm">No certificates issued yet.</p>}
+
+            {issued.length ? (
+              <div className="mt-5 overflow-x-auto">
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th className="first:pl-0 last:pr-0">Domain</th>
+                      <th className="first:pl-0 last:pr-0">Serial</th>
+                      <th className="first:pl-0 last:pr-0">Signature</th>
+                      <th className="first:pl-0 last:pr-0 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {issued.map((c) => (
+                      <tr key={c.certificate_id}>
+                        <td className="first:pl-0 last:pr-0 tnum text-xs">{c.domain}</td>
+                        <td className="first:pl-0 last:pr-0 tnum text-xs text-lattice-muted">#{c.certificate_id}</td>
+                        <td className="first:pl-0 last:pr-0 tnum text-xs text-lattice-muted">{c.algorithm}</td>
+                        <td className="first:pl-0 last:pr-0 text-right">
+                          <span className="pill pill-ok">{c.expiry ? "VALID" : "ACTIVE"}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="mt-5 text-sm text-lattice-dim">No certificates issued yet.</p>
+            )}
+          </section>
         </div>
       </div>
     </div>

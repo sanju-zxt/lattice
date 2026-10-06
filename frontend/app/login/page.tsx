@@ -26,38 +26,98 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080C18] grid place-items-center px-6">
-      <div className="w-full max-w-md">
-        <div className="flex items-center justify-center gap-2 mb-8">
-          <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-[#00D4FF] to-[#7C3AED] grid place-items-center font-black">▲</div>
-          <span className="text-2xl font-bold">Lattice</span>
-        </div>
-        <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-8">
-          <h1 className="text-2xl font-bold mb-6">Welcome back</h1>
-          <form onSubmit={submit} className="space-y-4">
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">Email</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required
-                className="w-full bg-[#080C18] border border-gray-700 rounded-lg px-4 py-3 focus:border-[#00D4FF] focus:outline-none" />
-            </div>
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">Password</label>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
-                className="w-full bg-[#080C18] border border-gray-700 rounded-lg px-4 py-3 focus:border-[#00D4FF] focus:outline-none" />
-            </div>
-            {error && <p className="text-[#FF4444] text-sm">{error}</p>}
-            <button type="submit" disabled={loading}
-              className="w-full bg-[#00D4FF] text-[#080C18] font-bold py-3 rounded-lg hover:bg-[#00B8D9] disabled:opacity-50">
-              {loading ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
-          <div className="text-center text-sm text-gray-400 mt-6">
-            New to Lattice?{" "}
-            <Link href="/register" className="text-[#00D4FF] hover:text-[#00B8D9]">Create account</Link>
+    <div className="relative min-h-screen bg-lattice-bg text-lattice-text">
+      <div
+        className="bg-grid pointer-events-none absolute inset-0 [mask-image:radial-gradient(75%_60%_at_50%_38%,#000,transparent)]"
+        aria-hidden="true"
+      />
+      <div className="relative flex min-h-screen flex-col items-center justify-center px-6 py-12">
+        <div className="w-full max-w-[400px] fade-up">
+          <div className="mb-8 flex justify-center">
+            <Link href="/" className="text-lattice-text">
+              <span className="inline-flex items-center gap-2.5">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path
+                    d="M9 1.8 16.2 9 9 16.2 1.8 9Z"
+                    stroke="currentColor"
+                    strokeWidth="1.25"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="9" cy="9" r="1.7" fill="currentColor" />
+                </svg>
+                <span className="text-[15px] font-semibold tracking-[-0.01em]">Lattice</span>
+              </span>
+            </Link>
           </div>
-        </div>
-        <div className="text-center mt-6">
-          <Link href="/" className="text-sm text-gray-500 hover:text-gray-300">← Back to home</Link>
+
+          <div className="panel p-8 shadow-panel">
+            <p className="eyebrow">Sign in</p>
+            <h1 className="mt-3 text-2xl font-semibold tracking-[-0.02em]">
+              Welcome back
+            </h1>
+
+            <form onSubmit={submit} className="mt-7 space-y-4">
+              <div>
+                <label
+                  htmlFor="email"
+                  className="mb-1.5 block text-[13px] font-medium text-lattice-text"
+                >
+                  Email
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="field"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="password"
+                  className="mb-1.5 block text-[13px] font-medium text-lattice-text"
+                >
+                  Password
+                </label>
+                <input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="field"
+                />
+              </div>
+              {error && <p className="text-sm text-lattice-crit">{error}</p>}
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn btn-primary w-full"
+              >
+                {loading ? "Signing in…" : "Sign in"}
+              </button>
+            </form>
+
+            <p className="mt-6 text-center text-sm text-lattice-muted">
+              New to Lattice?{" "}
+              <Link
+                href="/register"
+                className="font-medium text-lattice-text transition-colors hover:text-lattice-cyan"
+              >
+                Create account
+              </Link>
+            </p>
+          </div>
+
+          <p className="mt-6 text-center">
+            <Link
+              href="/"
+              className="text-sm text-lattice-dim transition-colors hover:text-lattice-muted"
+            >
+              ← Back to home
+            </Link>
+          </p>
         </div>
       </div>
     </div>

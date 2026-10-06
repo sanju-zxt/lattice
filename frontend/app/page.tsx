@@ -1,204 +1,408 @@
 import Link from "next/link";
 
-export default function Home() {
-  const stats = [
-    { big: "2030", label: "NIST says all RSA/ECDSA must be gone" },
-    { big: "$2.2B", label: "Quantum breaches projected in banking alone by 2030" },
-    { big: "415M+", label: "Certificates currently issued with RSA/ECDSA" },
-    { big: "0", label: "Line of code you need to change for Lattice Layer" },
-  ];
+const DOCS_URL = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/docs`;
+const GITHUB_URL = "https://github.com/sanju-zxt";
 
-  const products = [
-    { name: "Lattice Proxy", tag: "Quantum-safe TLS in 10 minutes", desc: "Drop-in reverse proxy with ML-KEM-768 key exchange. Internet → proxy → your server. Zero code change.", color: "border-[#00D4FF]", href: "/layer/proxy" },
-    { name: "Lattice SDK", tag: "One import, PQC everywhere", desc: "Keygen, sign, verify, KEM, encrypt, decrypt with ML-DSA-65 / ML-KEM-768. Drop it into any Python app.", color: "border-[#7C3AED]", href: "/layer/sdk" },
-    { name: "Lattice CA", tag: "Quantum-safe certificates", desc: "Issue ML-DSA-65 signed certificates validated against a post-quantum trust store.", color: "border-[#00FF88]", href: "/layer/certs" },
-    { name: "Lattice KMS", tag: "Keys that survive Shor", desc: "Central key service for ML-KEM-768 key encapsulation and ML-DSA-65 signing with rotation.", color: "border-[#FF8C00]", href: "/layer/keys" },
-    { name: "Lattice Zero Trust", tag: "Every connection verified", desc: "Post-quantum mTLS identity so no endpoint trusts a classical signature.", color: "border-[#FFD700]", href: "/layer/zerotrust" },
-    { name: "Lattice Agility", tag: "Flip crypto from one pane", desc: "Central algorithm policy. Flip any app to a new suite without a redeploy.", color: "border-[#FF4444]", href: "/layer/agility" },
-  ];
-
-  const layers = [
-    { n: "01", title: "Analyze", desc: "Shield maps every TLS terminator, cert, code dependency and container to a quant-safe replacement." },
-    { n: "02", title: "Prioritize", desc: "Risk score, CBOM (CycloneDX 1.6) and a 4-phase roadmap sorted by break-year." },
-    { n: "03", title: "Deploy", desc: "Proxy, SDK, CA, KMS, Zero Trust and Agility flip crypto org-wide." },
-    { n: "04", title: "Verify", desc: "Re-scan to watch the risk score fall to near zero. Compliance reports autogenerate." },
-  ];
-
+function Wordmark() {
   return (
-    <div className="min-h-screen bg-[#080C18] text-white">
-      {/* Nav */}
-      <nav className="flex items-center justify-between px-6 py-5 max-w-7xl mx-auto">
-        <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[#00D4FF] to-[#7C3AED] grid place-items-center font-black">▲</div>
-          <span className="text-xl font-bold">Lattice</span>
-        </div>
-        <div className="flex items-center gap-6 text-sm text-gray-300">
-          <a href="#products" className="hover:text-[#00D4FF]">Products</a>
-          <a href="#standards" className="hover:text-[#00D4FF]">Standards</a>
-          <a href="#roadmap" className="hover:text-[#00D4FF]">Roadmap</a>
-          <Link href="/login" className="hover:text-[#00D4FF]">Log in</Link>
-          <Link href="/register" className="bg-[#00D4FF] text-[#080C18] px-4 py-2 rounded-lg font-semibold hover:bg-[#00B8D9]">
-            Get Started Free
-          </Link>
-        </div>
-      </nav>
+    <span className="inline-flex items-center gap-2.5">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <path
+          d="M9 1.8 16.2 9 9 16.2 1.8 9Z"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        <circle cx="9" cy="9" r="1.7" fill="currentColor" />
+      </svg>
+      <span className="text-[15px] font-semibold tracking-[-0.01em]">Lattice</span>
+    </span>
+  );
+}
 
-      {/* Hero */}
-      <header className="relative px-6 pt-20 pb-24 max-w-7xl mx-auto text-center bg-grid">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#00D4FF]/40 text-[#00D4FF] text-xs mb-8 animate-pulse-glow">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#00FF88] animate-pulse" />
-          Post-Quantum Security — FIPS 203 / 204 / 205
-        </div>
-        <h1 className="text-5xl md:text-7xl font-black leading-tight max-w-4xl mx-auto">
-          The quantum threat ends{" "}
-          <span className="bg-gradient-to-r from-[#00D4FF] to-[#7C3AED] bg-clip-text text-transparent">today.</span>
-        </h1>
-        <p className="text-xl text-gray-400 max-w-2xl mx-auto mt-6">
-          Lattice discovers the RSA and ECDSA inside your estate — then replaces it with
-          NIST-approved post-quantum cryptography the day you flip a switch.
-        </p>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-10">
-          <Link href="/register" className="bg-[#00D4FF] text-[#080C18] px-8 py-4 rounded-xl font-bold text-lg hover:bg-[#00B8D9] glow-cyan">
-            Scan your estate — Free
+const steps = [
+  {
+    n: "01",
+    title: "Enumerate",
+    desc: "Certificates, negotiated suites, dependency manifests and image layers — the cryptography actually present, not what a name suggests.",
+  },
+  {
+    n: "02",
+    title: "Assess",
+    desc: "Each primitive is classified by family and resolved to a strength, then measured against two specific quantum attacks: Shor and Grover.",
+  },
+  {
+    n: "03",
+    title: "Report",
+    desc: "A 0–100 score where 0 is safe, a CycloneDX CBOM, a PDF, and per-finding provenance naming the detector behind every claim.",
+  },
+];
+
+const layers = [
+  {
+    n: "01",
+    name: "Lattice SDK",
+    tag: "FIPS 203 · FIPS 204",
+    desc: "ML-KEM-768 and ML-DSA-65 behind one import — keygen, sign, verify, encapsulate, decapsulate for any Python app.",
+    href: "/layer/sdk",
+  },
+  {
+    n: "02",
+    name: "Lattice KMS",
+    tag: "ML-KEM-768 · ML-DSA-65",
+    desc: "Real signing and encapsulation with a lifecycle around it, sealed at rest under AES-256-GCM.",
+    href: "/layer/keys",
+  },
+  {
+    n: "03",
+    name: "Lattice Proxy",
+    tag: "X25519MLKEM768",
+    desc: "Registry for domains configured for hybrid TLS. Termination is nginx — the build fails rather than silently serving classical TLS.",
+    href: "/layer/proxy",
+  },
+  {
+    n: "04",
+    name: "Lattice CA",
+    tag: "X.509 · ML-DSA-65",
+    desc: "Real X.509 issuance with a separate ML-DSA-65 attestation alongside it. The certificate itself is never called post-quantum.",
+    href: "/layer/certs",
+  },
+  {
+    n: "05",
+    name: "Lattice Zero Trust",
+    tag: "ML-DSA-65 · ML-KEM-768",
+    desc: "Workload identity, signed policy decisions and session derivation. Policy denies on an internal error.",
+    href: "/layer/zerotrust",
+  },
+  {
+    n: "06",
+    name: "Lattice Agility",
+    tag: "Migration sequencing",
+    desc: "Sequence the move from classical to post-quantum cryptography across the estate, one algorithm at a time.",
+    href: "/layer/agility",
+  },
+];
+
+export default function Home() {
+  return (
+    <div className="min-h-screen bg-lattice-bg text-lattice-text">
+      {/* Top bar */}
+      <header className="sticky top-0 z-40 border-b border-lattice-line bg-lattice-bg">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
+          <Link href="/" className="text-lattice-text">
+            <Wordmark />
           </Link>
-          <a href="#known" className="border border-gray-600 px-8 py-4 rounded-xl font-semibold text-lg hover:border-[#00D4FF]">
-            See what Lattice catches
-          </a>
+          <nav className="flex items-center gap-6 text-sm sm:gap-7">
+            <a
+              href={DOCS_URL}
+              className="text-lattice-muted transition-colors hover:text-lattice-cyan"
+            >
+              Docs
+            </a>
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-lattice-muted transition-colors hover:text-lattice-cyan"
+            >
+              GitHub
+            </a>
+            <Link
+              href="/login"
+              className="text-lattice-text transition-colors hover:text-lattice-cyan"
+            >
+              Sign in
+            </Link>
+          </nav>
         </div>
-        <p className="text-sm text-gray-500 mt-4">Free scan · No credit card · 10 minute setup</p>
       </header>
 
-      {/* Stats */}
-      <section className="px-6 py-16 max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6">
-        {stats.map((s) => (
-          <div key={s.label} className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6 text-center">
-            <div className="text-4xl font-black text-[#00D4FF]">{s.big}</div>
-            <div className="text-sm text-gray-400 mt-2">{s.label}</div>
+      {/* Hero */}
+      <section className="bg-grid">
+        <div className="mx-auto max-w-6xl px-6 pb-24 pt-24 text-center md:pb-32 md:pt-32">
+          <p className="eyebrow fade-up">Post-Quantum Risk Intelligence</p>
+          <h1 className="mx-auto mt-6 max-w-4xl text-4xl font-semibold leading-[1.05] tracking-[-0.03em] fade-up md:text-6xl [animation-delay:60ms]">
+            Quantum doesn’t weaken your cryptography.{" "}
+            <br className="hidden md:block" />
+            It ends it.
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-lattice-muted fade-up [animation-delay:120ms] md:text-[17px]">
+            Lattice scans certificates, networks, containers and source code — then tells
+            you what a quantum adversary could actually do, with the reasoning attached.
+          </p>
+          <div className="mt-9 flex flex-col items-center justify-center gap-3 fade-up [animation-delay:180ms] sm:flex-row">
+            <Link href="/register" className="btn btn-primary">
+              Start scanning
+            </Link>
+            <a href={DOCS_URL} className="btn btn-ghost">
+              View docs
+            </a>
           </div>
-        ))}
-      </section>
-
-      {/* Products */}
-      <section id="products" className="px-6 py-16 max-w-7xl mx-auto">
-        <div className="flex items-end justify-between mb-10">
-          <div>
-            <div className="text-[#00D4FF] text-sm font-semibold tracking-widest uppercase">The Lattice Layer</div>
-            <h2 className="text-4xl font-black mt-2">Six products. One switch.</h2>
-          </div>
-          <Link href="/register" className="text-[#00D4FF] hover:text-[#00B8D9] font-semibold">Enable the Layer →</Link>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {products.map((p) => (
-            <div key={p.name} className={`bg-[#0A0F1E] border ${p.color} rounded-2xl p-6 hover:translate-y-[-4px] transition duration-300`}>
-              <div className={`h-10 w-10 rounded-lg bg-gradient-to-br from-[#00D4FF]/20 to-[#7C3AED]/20 border ${p.color} grid place-items-center mb-4`}>▲</div>
-              <div className="text-lg font-bold">{p.name}</div>
-              <div className="text-xs font-medium text-[#00D4FF] mb-2">{p.tag}</div>
-              <p className="text-sm text-gray-400 mb-6">{p.desc}</p>
-              <Link href={p.href} className="text-sm font-semibold text-[#00D4FF] hover:text-[#00B8D9]">Open →</Link>
-            </div>
-          ))}
+          <p className="eyebrow tnum mt-10 text-lattice-muted fade-up [animation-delay:240ms]">
+            <span className="text-lattice-cyan">235</span> tests · FIPS 203/204 · 61 API
+            routes
+          </p>
         </div>
       </section>
 
-      {/* Known vulnerable */}
-      <section id="known" className="px-6 py-16 max-w-7xl mx-auto">
-        <div className="bg-[#0A0F1E] border border-gray-800 rounded-3xl p-8 md:p-12">
-          <div className="text-[#FF4444] text-sm font-semibold tracking-widest uppercase mb-2">Every one of these breaks in a quantum world</div>
-          <h2 className="text-3xl md:text-4xl font-black mb-8">Lattice finds them. Lattice replaces them.</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
-            {[
-              ["2029", "RSA-2048 keys broken in minutes by a 4,000-qubit machine"],
-              ["2029", "ECDSA-P256 signatures forged — every TLS & JWT trust breaks"],
-              ["2030", "All classical key exchange (X25519 P-256) harvested & decrypted retroactively"],
-              ["Now", "411M certificates already issued with quantum-vulnerable signatures"],
-              ["2031", "RSA-4096, generally considered safe, falls to Shor's algorithm"],
-              ["Continuous", "Hybrid attacker: steal today's traffic, decrypt it after quantum arrives"],
-            ].map(([year, text]) => (
-              <div key={text} className="border border-gray-800 rounded-xl p-4">
-                <div className="text-2xl font-black text-[#00D4FF]">{year}</div>
-                <div className="text-gray-400 mt-1">{text}</div>
+      {/* What it does */}
+      <section className="border-t border-lattice-line">
+        <div className="mx-auto max-w-6xl px-6 py-24 md:py-28">
+          <div className="max-w-3xl">
+            <p className="eyebrow">What it does</p>
+            <h2 className="mt-4 text-3xl font-semibold leading-[1.1] tracking-[-0.025em] md:text-4xl">
+              It does not stop at “this uses RSA.”
+            </h2>
+            <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-lattice-muted">
+              Lattice tells you whether that matters, how much, and what to do about it.
+            </p>
+          </div>
+
+          <div className="mt-12 grid gap-5 md:grid-cols-3">
+            {steps.map((s) => (
+              <div key={s.n} className="panel p-6 md:p-7">
+                <span className="tnum text-xs text-lattice-dim">{s.n}</span>
+                <h3 className="mt-5 text-base font-semibold tracking-[-0.01em]">
+                  {s.title}
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-lattice-muted">
+                  {s.desc}
+                </p>
               </div>
+            ))}
+          </div>
+
+          <p className="mt-8 text-sm leading-relaxed text-lattice-dim">
+            Every number carries its reasoning: severity never moves without an
+            explanation, an evidence block, and a provenance marker.
+          </p>
+        </div>
+      </section>
+
+      {/* How the quantum assessment works */}
+      <section className="border-t border-lattice-line">
+        <div className="mx-auto max-w-6xl px-6 py-24 md:py-28">
+          <div className="max-w-3xl">
+            <p className="eyebrow">How the quantum assessment works</p>
+            <h2 className="mt-4 text-3xl font-semibold leading-[1.1] tracking-[-0.025em] md:text-4xl">
+              Severity follows evidence, not names.
+            </h2>
+            <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-lattice-muted">
+              Traffic captured today can be decrypted once a quantum computer arrives —
+              harvest now, decrypt later. So Lattice measures, it does not guess.
+            </p>
+          </div>
+
+          <div className="mt-12 grid gap-5 lg:grid-cols-2">
+            {/* Shor */}
+            <div className="panel p-6 md:p-7">
+              <div className="flex items-baseline justify-between gap-4">
+                <h3 className="text-lg font-semibold tracking-[-0.01em]">
+                  Shor is binary
+                </h3>
+                <span className="eyebrow shrink-0">Rule 01</span>
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-lattice-muted">
+                A primitive in an asymmetric family is either Shor-broken or it is not. No
+                partial credit. RSA, DH, ECDSA and EdDSA do not get weaker under Shor —
+                they stop existing.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-lattice-line pt-5">
+                <span className="pill pill-crit">SHOR-BROKEN</span>
+                <span className="tnum text-[13px] text-lattice-muted">
+                  effective_bits = <span className="text-lattice-text">0</span>
+                </span>
+              </div>
+              <div className="mt-5 border-t border-lattice-line pt-5">
+                <p className="eyebrow">Circuit-verified factorisations</p>
+                <p className="tnum mt-3 text-[13px] leading-relaxed text-lattice-muted">
+                  15 → 3×5 · 21 → 3×7 · 33 → 3×11 · 35 → 5×7 · 39 → 3×13 · 55 → 5×11
+                </p>
+                <p className="mt-3 text-xs leading-relaxed text-lattice-dim">
+                  Periods verified classically before any factor is returned.
+                </p>
+              </div>
+            </div>
+
+            {/* Grover */}
+            <div className="panel p-6 md:p-7">
+              <div className="flex items-baseline justify-between gap-4">
+                <h3 className="text-lg font-semibold tracking-[-0.01em]">
+                  Grover is arithmetic
+                </h3>
+                <span className="eyebrow shrink-0">Rule 02</span>
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-lattice-muted">
+                Quadratic search costs √(2^n) ≈ 2^(n/2) evaluations, so a symmetric
+                primitive of strength n is worth n/2. A 256-bit key is worth about 128
+                bits.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-lattice-line pt-5">
+                <span className="pill">GROVER-DEGRADED</span>
+                <span className="tnum text-[13px] text-lattice-muted">
+                  effective_bits = n / 2
+                </span>
+              </div>
+              <table className="tbl mt-5">
+                <thead>
+                  <tr>
+                    <th>Primitive</th>
+                    <th>Classical</th>
+                    <th>Effective</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="font-mono text-[13px]">AES-128</td>
+                    <td className="tnum text-lattice-muted">128 bits</td>
+                    <td className="tnum">64 bits</td>
+                    <td className="font-mono text-[12px] text-lattice-warn">HIGH</td>
+                  </tr>
+                  <tr>
+                    <td className="font-mono text-[13px]">AES-256</td>
+                    <td className="tnum text-lattice-muted">256 bits</td>
+                    <td className="tnum">128 bits</td>
+                    <td className="font-mono text-[12px] text-lattice-ok">
+                      acceptable floor
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="font-mono text-[13px]">SHA-256</td>
+                    <td className="tnum text-lattice-muted">256 bits</td>
+                    <td className="tnum">128 bits</td>
+                    <td className="font-mono text-[12px] text-lattice-muted">low</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="mt-4 text-[13px] leading-relaxed text-lattice-muted">
+                Only post-quantum algorithms clear the 128-bit effective floor. Anything
+                below it is reported as Grover-degraded rather than safe.
+              </p>
+              <p className="mt-3 text-xs leading-relaxed text-lattice-dim">
+                Measured on Qiskit-Aer at 4096 shots: the π/4 coefficient fits at 0.7328
+                against 0.7854 theory — a 6.7% gap from shot noise and finite-depth
+                discretisation.
+              </p>
+            </div>
+          </div>
+
+          {/* Rule 03 */}
+          <div className="panel mt-5 p-6 md:p-7">
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 className="text-lg font-semibold tracking-[-0.01em]">
+                Unknown is not zero
+              </h3>
+              <span className="eyebrow shrink-0">Rule 03</span>
+            </div>
+            <p className="mt-3 max-w-4xl text-sm leading-relaxed text-lattice-muted">
+              An algorithm Lattice cannot classify is reported as unassessed — never
+              rounded up to broken, never rounded down to safe.{" "}
+              <span className="font-mono text-[13px] text-lattice-text">None</span> is
+              not <span className="font-mono text-[13px] text-lattice-text">0</span>:
+              zero is the sentinel meaning Shor-broken, and treating unknown as zero
+              would turn every unclassified primitive into an existential finding.
+            </p>
+          </div>
+
+          <p className="mt-6 max-w-4xl text-xs leading-relaxed text-lattice-dim">
+            Shor is executed against small composites (15–55) to demonstrate the method —
+            no laptop simulator factors a 2048-bit modulus. Classical strength numbers
+            come from published tables, and the code labels them as such.
+          </p>
+        </div>
+      </section>
+
+      {/* The six layers */}
+      <section className="border-t border-lattice-line">
+        <div className="mx-auto max-w-6xl px-6 py-24 md:py-28">
+          <div className="max-w-3xl">
+            <p className="eyebrow">The six layers</p>
+            <h2 className="mt-4 text-3xl font-semibold leading-[1.1] tracking-[-0.025em] md:text-4xl">
+              Six products. One switch.
+            </h2>
+            <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-lattice-muted">
+              Six deployable surfaces over the same primitives — ML-KEM-768 key exchange
+              and ML-DSA-65 signatures, from FIPS 203 and FIPS 204.
+            </p>
+          </div>
+
+          <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {layers.map((l) => (
+              <Link
+                key={l.n}
+                href={l.href}
+                className="group panel panel-hover flex flex-col p-6"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="tnum text-xs text-lattice-dim">{l.n}</span>
+                  <span className="tnum text-[11px] text-lattice-dim">{l.tag}</span>
+                </div>
+                <h3 className="mt-5 text-base font-semibold tracking-[-0.01em] transition-colors group-hover:text-lattice-cyan">
+                  {l.name}
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-lattice-muted">
+                  {l.desc}
+                </p>
+                <span className="mt-6 text-[13px] font-semibold text-lattice-dim transition-colors group-hover:text-lattice-text">
+                  Open →
+                </span>
+              </Link>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Standards */}
-      <section id="standards" className="px-6 py-16 max-w-7xl mx-auto">
-        <h2 className="text-3xl md:text-4xl font-black mb-10">Built on the certified standards</h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 text-center">
-          {[
-            ["FIPS 203", "ML-KEM-768", "Key Encapsulation"],
-            ["FIPS 204", "ML-DSA-65", "Digital Signatures"],
-            ["FIPS 205", "SLH-DSA", "Hash-based fallback"],
-            ["CycloneDX 1.6", "CBOM", "Crypto Bill of Materials"],
-          ].map(([std, alg, use]) => (
-            <div key={std} className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6">
-              <div className="text-sm font-semibold text-[#00D4FF]">{std}</div>
-              <div className="text-xl font-bold mt-2">{alg}</div>
-              <div className="text-xs text-gray-500 mt-1">{use}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Roadmap */}
-      <section id="roadmap" className="px-6 py-16 max-w-7xl mx-auto">
-        <h2 className="text-3xl md:text-4xl font-black mb-10">From audit to quantum-safe in four steps</h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          {layers.map((l) => (
-            <div key={l.n} className="border border-gray-800 rounded-2xl p-6 relative">
-              <div className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-b from-[#00D4FF]/30 to-transparent">{l.n}</div>
-              <div className="text-lg font-bold mt-2">{l.title}</div>
-              <p className="text-sm text-gray-400 mt-2">{l.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Pricing */}
-      <section className="px-6 py-16 max-w-5xl mx-auto text-center">
-        <h2 className="text-3xl md:text-4xl font-black mb-4">Founding offer</h2>
-        <p className="text-lg text-gray-400 mb-8">First 20 organizations get the full Layer for your first quarter free.</p>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[
-            ["Shield", "$0", "Unlimited domain scans, CBOM, PDF reports"],
-            ["Shield + Layer", "$0 first quarter", "Scanner + all 6 quantum-safe products"],
-            ["Enterprise", "Custom", "HSM integration, compliance SLA, on-prem"],
-          ].map(([name, price, desc]) => (
-            <div key={name} className={`rounded-2xl p-6 ${name === "Shield + Layer" ? "border border-[#00D4FF] glow-cyan bg-[#0A0F1E]" : "bg-[#0A0F1E] border border-gray-800"}`}>
-              <div className="text-lg font-bold">{name}</div>
-              <div className="text-2xl font-black text-[#00D4FF] mt-2">{price}</div>
-              <div className="text-sm text-gray-400 mt-2">{desc}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="px-6 py-20 max-w-4xl mx-auto text-center">
-        <div className="rounded-3xl border border-gray-800 p-12 bg-[#0A0F1E]">
-          <h2 className="text-3xl md:text-5xl font-black">Your crypto expires in 2029.</h2>
-          <p className="text-lg text-gray-400 mt-4 max-w-xl mx-auto">Lattice replaces it now, while replacement is cheap. Find your exposure in minutes.</p>
-          <Link href="/register" className="inline-block mt-8 bg-[#00D4FF] text-[#080C18] px-10 py-4 rounded-xl font-bold text-lg hover:bg-[#00B8D9] glow-cyan">
-            Start the free scan
-          </Link>
-        </div>
-      </section>
-
       {/* Footer */}
-      <footer className="border-t border-gray-800 px-6 py-10 text-center text-sm text-gray-500">
-        <div className="mb-2 flex items-center justify-center gap-2">
-          <div className="h-5 w-5 rounded bg-gradient-to-br from-[#00D4FF] to-[#7C3AED] grid place-items-center text-xs">▲</div>
-          <span className="font-semibold text-gray-300">Lattice</span>
+      <footer className="border-t border-lattice-line">
+        <div className="mx-auto max-w-6xl px-6 py-14">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+            <Link href="/" className="text-lattice-text">
+              <Wordmark />
+            </Link>
+            <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-lattice-muted">
+              <a
+                href={DOCS_URL}
+                className="transition-colors hover:text-lattice-cyan"
+              >
+                Docs
+              </a>
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="transition-colors hover:text-lattice-cyan"
+              >
+                GitHub
+              </a>
+              <Link href="/login" className="transition-colors hover:text-lattice-cyan">
+                Sign in
+              </Link>
+              <a
+                href="mailto:sales@lattice.security"
+                className="transition-colors hover:text-lattice-cyan"
+              >
+                Contact
+              </a>
+            </nav>
+          </div>
+
+          <div className="mt-10 max-w-3xl border-t border-lattice-line pt-8">
+            <p className="eyebrow">Honest limits</p>
+            <p className="mt-3 text-[13px] leading-relaxed text-lattice-dim">
+              Lattice uses pure-Python FIPS 203/204 reference implementations — genuine
+              keys and handshakes, but slow and not constant-time. Shor runs against small
+              composites to demonstrate the method, not 2048-bit moduli. The hybrid-TLS
+              proxy is a registry; it does not terminate TLS. An algorithm Lattice cannot
+              classify is reported as unassessed — never rounded up to broken or down to
+              safe.
+            </p>
+          </div>
+
+          <p className="mt-8 text-xs text-lattice-dim">
+            © 2026 Lattice Security. Not affiliated with Cloudflare or NIST.
+          </p>
         </div>
-        <p>Post-Quantum Cryptography Layer · FIPS 203 · FIPS 204 · FIPS 205</p>
-        <div className="flex justify-center gap-6 mt-4">
-          <a href="mailto:sales@lattice.security" className="hover:text-[#00D4FF]">Contact</a>
-          <a href="#products" className="hover:text-[#00D4FF]">Products</a>
-          <Link href="/login" className="hover:text-[#00D4FF]">Log in</Link>
-        </div>
-        <p className="mt-4 text-xs">© 2026 Lattice Security. Not affiliated with Cloudflare or NIST.</p>
       </footer>
     </div>
   );

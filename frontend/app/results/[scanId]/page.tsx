@@ -1,9 +1,31 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import api from "@/lib/api";
-import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from "recharts";
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
+} from "recharts";
+
+const riskBand = (score: number) => {
+  if (score >= 80) return { label: "critical", cls: "pill-crit" };
+  if (score >= 50) return { label: "high", cls: "pill-warn" };
+  if (score >= 25) return { label: "medium", cls: "pill-warn" };
+  if (score > 0) return { label: "low", cls: "pill" };
+  return { label: "safe", cls: "pill-ok" };
+};
+
+const severityClass = (level: string) =>
+  level === "critical" ? "pill-crit"
+  : level === "high" ? "pill-warn"
+  : level === "medium" ? "pill-warn"
+  : level === "safe" ? "pill-ok"
+  : "pill";
+
+const statusClass = (status: string) =>
+  status === "completed" ? "pill-ok"
+  : status === "failed" ? "pill-crit"
+  : "pill-accent";
 
 export default function ResultsPage() {
   const params = useParams();
@@ -30,117 +52,273 @@ export default function ResultsPage() {
     const a = document.createElement("a"); a.href = url; a.download = `lattice-report-${scanId}.pdf`; a.click();
   };
 
-  if (loading) return <div className="min-h-screen bg-[#080C18] flex items-center justify-center"><div className="text-[#00D4FF] text-xl">Loading results...</div></div>;
-  if (!data) return <div className="min-h-screen bg-[#080C18] flex items-center justify-center"><div className="text-[#FF4444] text-xl">Failed to load results</div></div>;
+  if (loading) return (
+    <div className="min-h-screen bg-lattice-bg grid place-items-center">
+      <div className="eyebrow fade-up">Loading results…</div>
+    </div>
+  );
+  if (!data) return (
+    <div className="min-h-screen bg-lattice-bg grid place-items-center px-6">
+      <div className="text-center fade-up">
+        <span className="pill pill-crit">failed to load</span>
+        <p className="text-sm text-lattice-muted mt-4 mb-6">
+          This scan could not be loaded. It may belong to another account.
+        </p>
+        <Link href="/dashboard" className="btn btn-ghost">Back to dashboard</Link>
+      </div>
+    </div>
+  );
 
-  const riskColor = data.risk_score >= 80 ? "#FF4444" : data.risk_score >= 50 ? "#FFAA00" : data.risk_score >= 25 ? "#FFD700" : "#00FF88";
-  const pieData = [
-    { name: "Critical", value: data.critical_count, color: "#FF4444" },
-    { name: "High", value: data.high_count, color: "#FF8C00" },
-    { name: "Medium", value: data.medium_count, color: "#FFD700" },
-    { name: "Low", value: data.low_count, color: "#00D4FF" },
-    { name: "Safe", value: data.safe_count, color: "#00FF88" },
-  ].filter((d) => d.value > 0);
+  const band = riskBand(data.risk_score || 0);
+  const findings: any[] = data.findings || [];
+  const flagged = findings.filter((f) => f.quantum_vulnerable);
 
-  const findingsByType = data.findings?.reduce((acc: any, f: any) => {
+  const severityRows = [
+    { label: "critical", count: data.critical_count || 0, cls: "pill-crit" },
+    { label: "high", count: data.high_count || 0, cls: "pill-warn" },
+    { label: "medium", count: data.medium_count || 0, cls: "pill-warn" },
+    { label: "low", count: data.low_count || 0, cls: "pill" },
+    { label: "safe", count: data.safe_count || 0, cls: "pill-ok" },
+  ];
+  const totalFindings = findings.length;
+  const knownTotal = severityRows.reduce((n, r) => n + r.count, 0);
+  const unassessed = Math.max(0, totalFindings - knownTotal);
+  const pct = (n: number) => (totalFindings ? Math.round((n / totalFindings) * 100) : 0);
+
+  const findingsByType = findings.reduce((acc: any, f: any) => {
     acc[f.algorithm] = (acc[f.algorithm] || 0) + 1; return acc;
   }, {});
   const barData = Object.entries(findingsByType || {}).map(([name, count]) => ({ name, count })).slice(0, 8);
 
   return (
-    <div className="min-h-screen bg-[#080C18] text-white p-8">
-      <div className="max-w-6xl mx-auto">
-        <Link href="/dashboard" className="text-[#00D4FF] text-sm mb-6 inline-block">← Back to Dashboard</Link>
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold">Scan Results: {data.domain}</h1>
-            <p className="text-gray-400">Completed {data.completed_at ? new Date(data.completed_at).toLocaleString() : "N/A"}</p>
+    <div className="min-h-screen bg-lattice-bg text-lattice-text">
+      <div className="max-w-6xl mx-auto px-6 pb-16">
+        <Link href="/dashboard" className="inline-block pt-8 text-sm text-lattice-muted hover:text-lattice-text">
+          ← Back to dashboard
+        </Link>
+
+        {/* Header */}
+        <div className="mt-6 mb-2 flex flex-wrap items-end justify-between gap-4 fade-up">
+          <div className="min-w-0">
+            <div className="eyebrow mb-2.5">Scan results</div>
+            <h1 className="text-2xl md:text-3xl font-semibold tracking-tight break-all">{data.domain}</h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-xs text-lattice-muted">
+              <span>
+                Completed{" "}
+                <span className="tnum">
+                  {data.completed_at ? new Date(data.completed_at).toLocaleString() : "—"}
+                </span>
+              </span>
+              <span className="text-lattice-dim">·</span>
+              <span className="tnum text-lattice-dim">{data.scan_id}</span>
+            </div>
           </div>
-          <div className="flex gap-3">
-            <button onClick={downloadCBOM} className="border border-[#7C3AED] text-[#7C3AED] px-4 py-2 rounded-lg hover:bg-[#7C3AED]/10 transition text-sm">📥 Download CBOM</button>
-            <button onClick={downloadPDF} className="bg-[#00D4FF] text-[#080C18] px-4 py-2 rounded-lg hover:bg-[#00B8D9] transition text-sm font-bold">📄 Download PDF</button>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={downloadCBOM} className="btn btn-ghost">Download CBOM</button>
+            <button onClick={downloadPDF} className="btn btn-ghost">Download PDF</button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-[#0A0F1E] border border-gray-700 rounded-xl p-6 text-center">
-            <div className="text-sm text-gray-400 mb-2">Risk Score</div>
-            <div className="text-5xl font-black" style={{ color: riskColor }}>{data.risk_score}</div>
-            <div className="text-sm mt-1" style={{ color: riskColor }}>{data.risk_score >= 80 ? "CRITICAL" : data.risk_score >= 50 ? "HIGH" : data.risk_score >= 25 ? "MEDIUM" : "LOW"}</div>
-          </div>
-          <div className="bg-[#0A0F1E] border border-gray-700 rounded-xl p-6">
-            <div className="text-sm text-gray-400 mb-3">Findings by Severity</div>
-            <ResponsiveContainer width="100%" height={160}>
-              <PieChart>
-                <Pie data={pieData} cx="50%" cy="50%" innerRadius={40} outerRadius={60} paddingAngle={3} dataKey="value">
-                  {pieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="flex flex-wrap justify-center gap-3 mt-2">
-              {pieData.map((d) => (
-                <div key={d.name} className="flex items-center gap-1 text-xs">
-                  <div className="w-2 h-2 rounded-full" style={{ background: d.color }} />
-                  <span className="text-gray-400">{d.name}: {d.value}</span>
-                </div>
-              ))}
+        {/* Sticky summary bar */}
+        <div className="sticky top-0 z-30 bg-lattice-bg py-3">
+          <div className="panel shadow-lift flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5">
+            <div className="flex items-baseline gap-3">
+              <span className="eyebrow">Risk</span>
+              <span className="tnum text-3xl leading-none">{data.risk_score}</span>
+              <span className={`pill ${band.cls}`}>{band.label}</span>
             </div>
+            <span className="hidden sm:block h-6 w-px bg-lattice-line" />
+            <span className={`pill ${statusClass(data.status)}`}>{data.status}</span>
+            <span className={`pill ${flagged.length ? "pill-warn" : "pill-ok"}`}>
+              <span className="tnum">{flagged.length}</span> quantum-vulnerable
+            </span>
           </div>
-          <div className="bg-[#0A0F1E] border border-gray-700 rounded-xl p-6">
-            <div className="text-sm text-gray-400 mb-2">Findings by Algorithm</div>
-            <div className="h-[160px]">
-              {barData.length > 0 ? (
+        </div>
+
+        {/* Severity + distribution */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-1 mb-4">
+          <section className="panel shadow-panel p-5 fade-up">
+            <div className="eyebrow mb-4">Findings by severity</div>
+            <ul className="space-y-3.5">
+              {severityRows.map((row) => (
+                <li key={row.label} className="flex items-center justify-between gap-3">
+                  <span className={`pill ${row.cls}`}>{row.label}</span>
+                  <span className="flex items-baseline gap-3">
+                    <span className="tnum text-lg leading-none">{row.count}</span>
+                    <span className="tnum text-xs text-lattice-dim w-9 text-right">{pct(row.count)}%</span>
+                  </span>
+                </li>
+              ))}
+              {unassessed > 0 && (
+                <li className="flex items-center justify-between gap-3">
+                  <span className="pill">unassessed</span>
+                  <span className="flex items-baseline gap-3">
+                    <span className="tnum text-lg leading-none">{unassessed}</span>
+                    <span className="tnum text-xs text-lattice-dim w-9 text-right">{pct(unassessed)}%</span>
+                  </span>
+                </li>
+              )}
+            </ul>
+          </section>
+
+          <section className="panel shadow-panel p-5 fade-up">
+            <div className="eyebrow mb-4">Findings by algorithm</div>
+            {barData.length ? (
+              <div className="h-[236px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={barData} layout="vertical">
-                    <XAxis type="number" tick={{ fill: "#6b7280", fontSize: 10 }} />
-                    <YAxis type="category" dataKey="name" tick={{ fill: "#9ca3af", fontSize: 9 }} width={80} />
-                    <Tooltip contentStyle={{ background: "#1a1f2e", border: "1px solid #374151" }} />
-                    <Bar dataKey="count" fill="#00D4FF" radius={[0, 4, 4, 0]} />
+                  <BarChart data={barData} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }}>
+                    <CartesianGrid horizontal={false} stroke="rgba(255,255,255,0.05)" />
+                    <XAxis
+                      type="number"
+                      allowDecimals={false}
+                      tick={{ fill: "#5C6680", fontSize: 10, fontFamily: "monospace" }}
+                      axisLine={{ stroke: "rgba(255,255,255,0.07)" }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      tick={{ fill: "#8B96AD", fontSize: 10, fontFamily: "monospace" }}
+                      width={132}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      cursor={{ fill: "rgba(255,255,255,0.03)" }}
+                      contentStyle={{
+                        background: "#0E1428",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: 8,
+                        fontSize: 12,
+                      }}
+                      labelStyle={{ color: "#8B96AD" }}
+                      itemStyle={{ color: "#E7ECF5" }}
+                    />
+                    <Bar dataKey="count" fill="#00D4FF" radius={[0, 3, 3, 0]} barSize={14} />
                   </BarChart>
                 </ResponsiveContainer>
-              ) : <p className="text-gray-500 text-sm">No findings</p>}
-            </div>
-          </div>
+              </div>
+            ) : (
+              <p className="text-sm text-lattice-muted py-10 text-center">No findings to chart.</p>
+            )}
+          </section>
         </div>
 
-        <div className="bg-[#0A0F1E] border border-gray-700 rounded-xl p-6">
-          <h2 className="text-xl font-bold mb-4">All Findings ({data.findings?.length || 0})</h2>
-          {data.findings?.length > 0 ? (
+        {/* Quantum assessment */}
+        <section className="panel shadow-panel p-5 mb-4 fade-up">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="eyebrow">Quantum assessment</div>
+            <div className="flex flex-wrap gap-2">
+              <span className={`pill ${flagged.length ? "pill-warn" : "pill-ok"}`}>
+                <span className="tnum">{flagged.length}</span> flagged
+              </span>
+              <span className="pill">
+                <span className="tnum">{data.safe_count || 0}</span> verified clean
+              </span>
+              <span className="pill">
+                <span className="tnum">{totalFindings}</span> assessed
+              </span>
+            </div>
+          </div>
+
+          <p className="text-sm text-lattice-muted leading-relaxed max-w-3xl">
+            Shor&apos;s algorithm removes RSA, DH, ECDSA and EdDSA outright — no key size
+            survives it. Grover&apos;s algorithm halves the effective strength of symmetric
+            primitives and hashes. The flags below come from the assessment engine&apos;s
+            verdict on each primitive, not from a keyword match; a primitive the engine could
+            not classify is reported as unassessed, never as safe.
+          </p>
+
+          {flagged.length > 0 ? (
+            <ul className="mt-5 border-t border-lattice-line">
+              {flagged.map((f) => (
+                <li
+                  key={f.id}
+                  className="py-3.5 border-b border-lattice-line last:border-b-0 flex flex-wrap items-center gap-x-4 gap-y-2"
+                >
+                  <span className={`pill ${severityClass(f.risk_level)} shrink-0`}>{f.risk_level}</span>
+                  <span className="font-mono text-xs break-all min-w-0 flex-1">{f.algorithm}</span>
+                  <span className="text-xs text-lattice-dim break-all">{f.location}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 text-sm text-lattice-muted">
+              No finding in this scan was flagged as quantum-vulnerable.
+            </p>
+          )}
+        </section>
+
+        {/* Findings ledger */}
+        <section className="panel shadow-panel fade-up">
+          <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-lattice-line">
+            <div className="eyebrow">All findings</div>
+            <span className="text-xs text-lattice-dim">
+              <span className="tnum">{totalFindings}</span> recorded ·{" "}
+              <span className="tnum">{data.total_assets || 0}</span> assets assessed
+            </span>
+          </div>
+
+          {totalFindings ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="text-gray-400 border-b border-gray-700">
-                  <th className="text-left py-3 px-2">Severity</th>
-                  <th className="text-left py-3 px-2">Algorithm</th>
-                  <th className="text-left py-3 px-2">Location</th>
-                  <th className="text-left py-3 px-2">Type</th>
-                  <th className="text-left py-3 px-2">Break Year</th>
-                  <th className="text-left py-3 px-2">Fix</th>
-                  <th className="text-left py-3 px-2">Effort</th>
-                </tr></thead>
+              <table className="tbl min-w-[900px]">
+                <thead>
+                  <tr>
+                    <th>Severity</th>
+                    <th>Algorithm</th>
+                    <th>Location</th>
+                    <th>Asset</th>
+                    <th>Break year</th>
+                    <th>Effort</th>
+                    <th>Recommended fix</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {data.findings.map((f: any) => (
-                    <tr key={f.id} className="border-b border-gray-800 hover:bg-white/[0.02]">
-                      <td className="py-3 px-2">
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          f.risk_level === "critical" ? "bg-red-500/20 text-[#FF4444]" :
-                          f.risk_level === "high" ? "bg-orange-500/20 text-orange-400" :
-                          f.risk_level === "medium" ? "bg-yellow-500/20 text-yellow-400" :
-                          "bg-blue-500/20 text-[#00D4FF]"
-                        }`}>{f.risk_level}</span>
-                      </td>
-                      <td className="py-3 px-2 font-mono text-xs">{f.algorithm}</td>
-                      <td className="py-3 px-2 text-gray-300 max-w-[200px] truncate">{f.location}</td>
-                      <td className="py-3 px-2 text-gray-400">{f.asset_type}</td>
-                      <td className="py-3 px-2 text-gray-300">{f.break_year_estimate || "N/A"}</td>
-                      <td className="py-3 px-2 text-gray-300 max-w-[200px] truncate">{f.recommended_fix || "N/A"}</td>
-                      <td className="py-3 px-2 text-gray-400">{f.effort_days ? `${f.effort_days}d` : "N/A"}</td>
-                    </tr>
+                  {findings.map((f) => (
+                    <Fragment key={f.id}>
+                      <tr>
+                        <td className="border-b-0">
+                          <span className={`pill ${severityClass(f.risk_level)}`}>{f.risk_level}</span>
+                        </td>
+                        <td className="border-b-0 font-mono text-xs">{f.algorithm}</td>
+                        <td className="border-b-0 text-lattice-muted break-words">{f.location}</td>
+                        <td className="border-b-0 text-lattice-dim text-xs">{f.asset_type}</td>
+                        <td className="border-b-0 tnum">{f.break_year_estimate || "—"}</td>
+                        <td className="border-b-0 tnum">
+                          {f.effort_days != null ? `${f.effort_days} d` : "—"}
+                        </td>
+                        <td className="border-b-0 text-lattice-muted">{f.recommended_fix || "—"}</td>
+                      </tr>
+                      <tr>
+                        <td colSpan={7} className="bg-lattice-panel2/40 pl-14">
+                          <p className="text-sm text-lattice-muted leading-relaxed whitespace-pre-wrap">
+                            {f.details || "No reasoning recorded for this finding."}
+                          </p>
+                          <div className="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-xs text-lattice-dim">
+                            {f.fix_standard && (
+                              <span>
+                                Standard: <span className="text-lattice-muted">{f.fix_standard}</span>
+                              </span>
+                            )}
+                            {f.regulatory_impact && f.regulatory_impact !== "None" && (
+                              <span>
+                                Regulatory: <span className="text-lattice-muted">{f.regulatory_impact}</span>
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : <p className="text-gray-500">No findings detected</p>}
-        </div>
+          ) : (
+            <p className="px-5 py-12 text-center text-sm text-lattice-muted">
+              No findings recorded for this scan.
+            </p>
+          )}
+        </section>
       </div>
     </div>
   );

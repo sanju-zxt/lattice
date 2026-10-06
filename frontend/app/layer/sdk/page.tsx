@@ -3,6 +3,15 @@ import { useState } from "react";
 import Link from "next/link";
 import api from "@/lib/api";
 
+function Stat({ label, value, tone = "text-lattice-text" }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="panel p-4">
+      <div className="eyebrow">{label}</div>
+      <div className={`tnum mt-2 text-lg ${tone}`}>{value}</div>
+    </div>
+  );
+}
+
 export default function SdkPage() {
   const [keyPair, setKeyPair] = useState<any>(null);
   const [message, setMessage] = useState("Hello from the quantum world");
@@ -37,91 +46,144 @@ export default function SdkPage() {
     setDecap(data);
   };
 
+  const kemMatch = encap && decap ? encap.shared_secret === decap.shared_secret : null;
+
   return (
-    <div className="min-h-screen bg-[#080C18] text-white p-8">
-      <div className="max-w-4xl mx-auto">
-        <Link href="/layer" className="text-[#00D4FF] text-sm mb-6 inline-block">← All Layers</Link>
-        <h1 className="text-3xl font-bold mb-2">🧩 Lattice SDK</h1>
-        <p className="text-gray-400 mb-8">Post-quantum primitives — keygen, sign, verify, KEM, encrypt. A live playground wired to the API (ML-DSA-65 / ML-KEM-768).</p>
+    <div className="min-h-screen bg-lattice-bg text-lattice-text">
+      <div className="mx-auto max-w-6xl px-6 lg:px-10 py-10">
+        <Link href="/layer" className="inline-block eyebrow transition-colors hover:text-lattice-muted">
+          ← All layers
+        </Link>
 
-        {/* Signing keygen */}
-        <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6 mb-6">
-          <h2 className="text-lg font-bold mb-4">Section A — Signing (ML-DSA-65)</h2>
-          <button onClick={() => keygen("signing")} disabled={!!busy}
-            className="bg-[#7C3AED] text-white font-bold px-5 py-2.5 rounded-lg hover:bg-[#6D28D9] disabled:opacity-50 mb-4">
-            {busy === "signing" ? "Generating…" : (keyPair ? "Generate new signing key" : "Generate signing key pair")}
-          </button>
-          {keyPair && (
-            <div className="space-y-3">
-              <div className="bg-[#080C18] border border-gray-800 rounded-lg p-4">
-                <div className="text-xs text-gray-500 mb-1">Public key · {keyPair.algorithm}</div>
-                <div className="font-mono text-xs text-[#00D4FF] break-all">{keyPair.public_key}</div>
-              </div>
-              <div className="bg-[#080C18] border border-gray-800 rounded-lg p-4">
-                <div className="text-xs text-gray-500 mb-1">Secret key</div>
-                <div className="font-mono text-xs text-purple-400 break-all">{keyPair.secret_key}</div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <input value={message} onChange={(e) => setMessage(e.target.value)}
-                  className="bg-[#080C18] border border-gray-700 rounded-lg px-4 py-2 text-sm focus:border-[#00D4FF] focus:outline-none" />
-                <button onClick={sign} className="bg-[#00D4FF] text-[#080C18] font-bold rounded-lg px-4 py-2 text-sm hover:bg-[#00B8D9]">
-                  Sign & verify
-                </button>
-              </div>
-              {signResult && (
-                <div className="bg-[#080C18] border border-gray-800 rounded-lg p-4">
-                  <div className="text-xs text-gray-500 mb-1">Signature ({signResult.algorithm})</div>
-                  <div className="font-mono text-xs break-all">{signResult.signature}</div>
-                  {verifyResult && (
-                    <div className={`mt-3 text-sm font-bold ${verifyResult.valid ? "text-[#00FF88]" : "text-[#FF4444]"}`}>
-                      {verifyResult.valid ? "✓ Signature VALID" : "✗ Signature INVALID"}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+        <header className="mt-6 fade-up">
+          <div className="flex items-center gap-4">
+            <span className="eyebrow">Layer 01 · SDK</span>
+            <span className="h-px flex-1 bg-lattice-line" />
+          </div>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight">Lattice SDK</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-lattice-muted">
+            Post-quantum primitives over the API — keygen, sign, verify, encapsulate, decapsulate. Real ML-DSA-65 and ML-KEM-768, live.
+          </p>
+        </header>
+
+        <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Stat label="Signing key" value={keyPair ? "READY" : "—"} tone={keyPair ? "text-lattice-text" : "text-lattice-dim"} />
+          <Stat label="KEM key" value={kemPair ? "READY" : "—"} tone={kemPair ? "text-lattice-text" : "text-lattice-dim"} />
+          <Stat
+            label="Signature"
+            value={verifyResult ? (verifyResult.valid ? "VALID" : "INVALID") : "—"}
+            tone={verifyResult ? (verifyResult.valid ? "text-lattice-ok" : "text-lattice-crit") : "text-lattice-dim"}
+          />
+          <Stat
+            label="Shared secret"
+            value={kemMatch === null ? "—" : kemMatch ? "MATCH" : "MISMATCH"}
+            tone={kemMatch === null ? "text-lattice-dim" : kemMatch ? "text-lattice-ok" : "text-lattice-crit"}
+          />
         </div>
 
-        {/* KEM */}
-        <div className="bg-[#0A0F1E] border border-gray-800 rounded-2xl p-6">
-          <h2 className="text-lg font-bold mb-4">Section B — Key Encapsulation (ML-KEM-768)</h2>
-          <button onClick={() => keygen("kem")} disabled={!!busy}
-            className="bg-[#00D4FF] text-[#080C18] font-bold px-5 py-2.5 rounded-lg hover:bg-[#00B8D9] disabled:opacity-50 mb-4">
-            {busy === "kem" ? "Generating…" : (kemPair ? "Generate new KEM key" : "Generate KEM key pair")}
-          </button>
-          {kemPair && (
-            <div className="space-y-3">
-              <div className="bg-[#080C18] border border-gray-800 rounded-lg p-4">
-                <div className="text-xs text-gray-500 mb-1">Public key · {kemPair.algorithm}</div>
-                <div className="font-mono text-xs break-all">{kemPair.public_key}</div>
+        <div className="mt-6 space-y-4">
+          <section className="panel p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="eyebrow">Section A · Signing</div>
+                <h2 className="mt-1.5 text-base font-semibold">ML-DSA-65 key pair and signatures</h2>
               </div>
-              <button onClick={encapsulate} className="bg-[#080C18] border border-[#00D4FF] text-[#00D4FF] rounded-lg px-4 py-2 text-sm hover:bg-[#00D4FF]/10">
-                Encapsulate shared secret
+              <button onClick={() => keygen("signing")} disabled={!!busy} className="btn btn-ghost text-xs px-3.5 py-2">
+                {busy === "signing" ? "Generating…" : keyPair ? "Generate new key pair" : "Generate key pair"}
               </button>
-              {encap && (
-                <div className="bg-[#080C18] border border-gray-800 rounded-lg p-4">
-                  <div className="text-xs text-gray-500 mb-1">Ciphertext</div>
-                  <div className="font-mono text-xs break-all">{encap.ciphertext}</div>
-                  <button onClick={decapsulate} className="mt-3 bg-[#080C18] border border-[#7C3AED] text-[#7C3AED] rounded-lg px-4 py-2 text-sm hover:bg-[#7C3AED]/10">
-                    Decapsulate
-                  </button>
-                </div>
-              )}
-              {decap && (
-                <div className="bg-[#080C18] border border-[#00FF88]/40 rounded-lg p-4">
-                  <div className="text-xs text-gray-500 mb-1">Shared secret (recipient)</div>
-                  <div className="font-mono text-xs text-[#00FF88] break-all">{decap.shared_secret}</div>
-                  <div className={`text-xs mt-1 ${encap?.shared_secret === decap.shared_secret ? "text-[#00FF88]" : "text-[#FF4444]"}`}>
-                    {encap?.shared_secret === decap.shared_secret ? "✓ Both parties hold the same secret" : "✗ Mismatch"}
-                  </div>
-                </div>
-              )}
             </div>
-          )}
+
+            {keyPair ? (
+              <div className="mt-5 space-y-4">
+                <div className="panel-2 p-4">
+                  <div className="eyebrow">Public key · {keyPair.algorithm}</div>
+                  <div className="tnum mt-2 break-all text-xs text-lattice-cyan">{keyPair.public_key}</div>
+                </div>
+                <div className="panel-2 p-4">
+                  <div className="eyebrow">Secret key</div>
+                  <div className="tnum mt-2 break-all text-xs text-lattice-muted">{keyPair.secret_key}</div>
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <input
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Message to sign"
+                    className="field flex-1"
+                  />
+                  <button onClick={sign} className="btn btn-primary">Sign &amp; verify</button>
+                </div>
+
+                {signResult && (
+                  <div className="panel-2 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="eyebrow">Signature · {signResult.algorithm}</div>
+                      {verifyResult && (
+                        <span className={`pill ${verifyResult.valid ? "pill-ok" : "pill-crit"}`}>
+                          {verifyResult.valid ? "VALID" : "INVALID"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="tnum mt-2 break-all text-xs text-lattice-muted">{signResult.signature}</div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-lattice-dim">
+                No signing key in this session. Generate one to sign a message.
+              </p>
+            )}
+          </section>
+
+          <section className="panel p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="eyebrow">Section B · Encapsulation</div>
+                <h2 className="mt-1.5 text-base font-semibold">ML-KEM-768 key pair and shared secrets</h2>
+              </div>
+              <button onClick={() => keygen("kem")} disabled={!!busy} className="btn btn-ghost text-xs px-3.5 py-2">
+                {busy === "kem" ? "Generating…" : kemPair ? "Generate new key pair" : "Generate key pair"}
+              </button>
+            </div>
+
+            {kemPair ? (
+              <div className="mt-5 space-y-4">
+                <div className="panel-2 p-4">
+                  <div className="eyebrow">Public key · {kemPair.algorithm}</div>
+                  <div className="tnum mt-2 break-all text-xs text-lattice-cyan">{kemPair.public_key}</div>
+                </div>
+
+                <button onClick={encapsulate} className="btn btn-primary">Encapsulate shared secret</button>
+
+                {encap && (
+                  <div className="panel-2 p-4">
+                    <div className="eyebrow">Ciphertext</div>
+                    <div className="tnum mt-2 break-all text-xs text-lattice-muted">{encap.ciphertext}</div>
+                    <button onClick={decapsulate} className="btn btn-ghost mt-4">Decapsulate</button>
+                  </div>
+                )}
+
+                {decap && (
+                  <div className="panel-2 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="eyebrow">Shared secret · recipient</div>
+                      <span className={`pill ${kemMatch ? "pill-ok" : "pill-crit"}`}>
+                        {kemMatch ? "MATCH" : "MISMATCH"}
+                      </span>
+                    </div>
+                    <div className="tnum mt-2 break-all text-xs text-lattice-ok">{decap.shared_secret}</div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-lattice-dim">
+                No KEM key in this session. Generate one to encapsulate a shared secret.
+              </p>
+            )}
+          </section>
         </div>
 
-        <p className="text-xs text-gray-600 mt-6">
+        <p className="mt-8 text-xs leading-5 text-lattice-dim">
           In production the Lattice SDK ships as a Python package wrapping liboqs (FIPS 203/204). This playground talks to the same primitives over the API.
         </p>
       </div>
