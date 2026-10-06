@@ -2,34 +2,55 @@
 
 Post-Quantum Cryptography startup. Built from scratch.
 
-## ✅ Shor RESOLVED (2026-10-06) — README is publishable
-The `RESUME-SHOR.md` defects are FIXED and verified: the WIP patch (UTF-16, so
-`git apply` failed as documented) was converted + applied; the mcx oracle's
-complement-pattern bug, the bit-swapped measurement decode, the missing period
-verification (`pow(base, period, N) == 1`), and continued-fractions estimation
-are all in. All 10 demo moduli factor **via the circuit** with verified periods;
-N=97 correctly unfactored. README Shor table verified against real
-`shor_factor` output. Tests: **235 passing** (213 + 22 new Shor tests).
-Changes are in the working tree — **not committed yet** (user pushes themselves).
+## 🏁 Q-Hack Round-1 submission state — SAVED 2026-10-06 (end of session)
+**Repo: pushed, clean, green.** `master` = `origin/master`
+(`git@github.com:sanju-zxt/lattice.git`), HEAD **`127357e`** "Polish UI/UX, fix
+Shor verification, add demo + deck for Q-Hack; keep honest claims".
+**235 tests passing** (`cd backend; python -m pytest`, exit 0).
 
-Last updated: 2026-10-06.
+### Q-HACK INDIA 2026 (Devfolio) — Round 1 deliverables
+Track: **Quantum Security & Cryptography**. All built this session:
+- **Deck (10 slides):** `C:\Users\Sanju\Downloads\Q-Hack_India26.pptx` +
+  `demo\Q-Hack_India26.pptx` (builder: `C:\Users\Sanju\build_deck.py`, python-pptx,
+  dark #080C18/cyan/violet). Honest Shor/Grover claims only.
+- **Demo video (silent, 179.6s ≈ 3:00):** `demo\lattice-demo-3min.mp4`
+  (recorder: `demo\record_demo.js`, playwright@1.62.1 in `demo\node_modules`).
+  Flow: landing→login→dashboard→live scan→risk-65 results→CBOM/PDF→layers→
+  live Shor in Swagger (`POST /quantum/shor/factor {"number":15}`)→Grover→close.
+  **USER MUST RECORD HUMAN VOICEOVER** over it (Devfolio: no AI avatars/TTS).
+  Script with 8-shot/180s timeline: `demo\DEMO-SCRIPT.md`.
+- README publishable (Shor table = real circuit output). Secrets gitignored;
+  `demo/*.mp4`, `demo/*.webm`, `demo/node_modules` ignored too.
+- **USER TODO:** record voiceover, upload video (YouTube/Drive public),
+  create Devfolio team (MANDATORY), submit Round-1 form (deck + video + repo
+  + details). Scoring: impl 30%, quantum 20%, originality 20%.
 
-## Current status
-- Repo `C:\Users\Sanju\lattice` is under git: 6 commits, working tree dirty
-  (Shor fix + README + AGENTS.md, uncommitted).
-  `55f0005` → `b3bfd9f` → `400814d` → `f6caa2a` → `e28f188` → `8b451fe`.
-- **235 tests passing** (`cd backend; python -m pytest`).
-- Backend API: `http://localhost:8000` (FastAPI) — **61 routes**, docs at `/docs`
-- Frontend: `http://localhost:3000` (Next.js)
-- PostgreSQL 17.11 as Windows service `postgresql-x64-17` on port 5432
-- `README.md` (untracked) — **publishable now**: Shor table verified against
-  real circuit output; Grover table verified against `calibrate_grover(shots=4096)`.
-- Deck `C:\Users\Sanju\Downloads\Q-Hack_India26.pptx` not started (≤10 slides).
-  Round-1 deliverables: deck ≤10 slides, ≤3-min demo (human voiceover, no
-  AI avatars/TTS), prototype, public GitHub repo. Track: Quantum Security & Cryptography.
-- Native `liboqs-python` will not load on this machine (WinError 2); pure-Python
-  `kyber-py` / `dilithium-py` are the working FIPS 203/204 path.
-- Old "next steps" below about Git are done. Treat the rest as historical.
+### Session 2026-10-06 also shipped
+- **Shor fixed for real** (was trial-division disguised): complement-pattern mcx
+  oracle bug, bit-swapped decode, period verification `pow(base,period,N)==1`,
+  continued-fractions candidates. All 10 moduli factor via circuit, N=97 honest
+  fail. Details/history: `RESUME-SHOR.md` (historical — defects now fixed).
+- **UI/UX premium polish** (17 files, ~+2355): Inter font + preconnect, radial
+  dark bg, refined inputs (focus rings), gradient stat cards, glass panels,
+  micro-interactions across landing/login/dashboard/scan/results/6 layer pages,
+  tailwind `lattice.*` tokens.
+- **`/docs` themed** (`backend/main.py` `swagger_ui_parameters.customCss`):
+  dark #080C18, cyan titles, rounded opblocks, filters, persistAuthorization.
+- Demo flow verified E2E: routes `POST /auth/login`, `POST /scan/start {domain}`,
+  poll `GET /scan/{id}`, results/cbom/pdf need Bearer; Shor = `POST /quantum/shor/factor`
+  `{number}` (NOT GET /quantum/shor); rich scans `bb10164a…`(65) `bda6716c…`(52);
+  fresh scans thin (crt.sh 502, no sslyze). Grover ~6s first call — pre-warm.
+- Known cosmetic: `→`/`—` render as `???` in some HTML output (font/encoding in
+  dev logs) — check visually before worrying.
+
+Last updated: 2026-10-06 (sleep — continue tomorrow).
+
+## Historical: Shor resolution note (2026-10-06, done)
+`RESUME-SHOR.md` defects FIXED + committed: UTF-16 WIP patch converted/applied,
+oracle complement bug, decode reversal, period verification, CF estimation.
+Tests 213 → **235**. (Superseded by block above.)
+
+## Historical: current status (earlier 2026-10-06)
 
 ## Historical status: LIVE (2026-09-18)
 - Backend API: `http://localhost:8000` (FastAPI) — 41 routes, docs at `/docs`
