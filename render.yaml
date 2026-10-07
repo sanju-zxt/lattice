@@ -1,0 +1,69 @@
+# Render Blueprint for Lattice — backend (FastAPI) + managed PostgreSQL.
+#
+# Create it via: Render Dashboard -> New -> Blueprint -> select this repo.
+# Render validates the file against its blueprint schema on import.
+# Full walkthrough (which env values to paste, smoke tests, free-tier caveats):
+# see DEPLOY.md in this repo.
+#
+# Topology
+#   lattice-api  Python web service, builds + runs from backend/
+#   lattice      PostgreSQL 17 instance (internal connections only in practice)
+#
+# The API must bind 0.0.0.0 and honour $PORT — Render routes public traffic to
+# the port named by $PORT (default 10000) and probes healthCheckPath.
+
+services:
+  - type: web
+    name: lattice-api
+    runtime: python
+    plan: free # 0.1 CPU / 512 MB; bump the plan if scans OOM or cold starts hurt
+    region: oregon # fixed at creation time (singapore is the India-friendly alternative)
+
+    # Monorepo: everything below runs with cwd = backend/, so the local start
+    # command (python -m uvicorn main:app ...) works unchanged apart from the
+    # host/port flags.
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m uvicorn main:app --host 0.0.0.0 --port $PORT
+
+    # /health reports the real state of the PQC stack (quantum_ready reflects
+    # the loaded backend, it is not hardcoded). Returns 200 whenever the API is
+    # up; the startup lifespan has already run create_all + apply_migrations.
+    healthCheckPath: /health
+
+    # Pushes to the linked branch (master) redeploy. Schema changes need no
+    # manual migration step: backend/main.py runs Base.metadata.create_all and
+    # apply_migrations on every boot (idempotent).
+    autoDeployTrigger: commit
+
+    envVars:
+      # Render reads PYTHON_VERSION (fully-qualified) and installs it before
+      # the build. 3.12.10 matches README + local dev, and every pin in
+      # requirements.txt has a cp312/abi3 manylinux wheel on PyPI
+      # (pydantic-core 2.6.3, qiskit-aer 0.17.2, psycopg2-binary 2.9.9,
+      # cryptography 41.0.7 abi3, qiskit 2.5.2 abi3, semgrep's universal wheel).
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+
+      # sync: false = Render prompts for the value in the dashboard instead of
+      # reading it from this file. Paste these five immediately after the
+      # blueprint is created, BEFORE the first successful deploy — see DEPLOY.md.
+      - key: DATABASE_URL # lattice database -> Connect -> Internal Database URL
+        sync: false
+      - key: SECRET_KEY # JWT signing secret; generate your own, never commit it
+        sync: false
+      - key: ALGORITHM # keep HS256 (backend default)
+        sync: false
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES # e.g. 1440 (24 h)
+        sync: false
+      - key: LATTICE_MASTER_KEY # key-sealing passphrase; generate once, never rotate casually
+        sync: false
+
+databases:
+  - name: lattice
+    plan: free # 1 GB, EXPIRES 30 days after creation (14-day grace to upgrade)
+    postgresMajorVersion: "17" # matches the PostgreSQL 17 the app is tested against
+    databaseName: lattice
+    user: lattice
+    # No ipAllowList => all IPs allowed, but credentials are still required.
+    # The app only ever connects via Render's private network (Internal URL).

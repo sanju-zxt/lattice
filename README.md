@@ -403,3 +403,14 @@ lattice/
   Applications*, FHEW 2016. *(post-quantum deployment cost context)*
 - OWASP, *Post-Quantum Cryptography Cheat Sheet*.
 - CycloneDX, *Software Bill of Materials Standard*, 1.6.
+
+---
+
+## Deployment
+
+Production deployment — frontend on Vercel, backend + PostgreSQL on Render —
+is documented step by step in **[DEPLOY.md](DEPLOY.md)**. The configuration
+lives in [`render.yaml`](render.yaml) (Render blueprint) and
+[`frontend/vercel.json`](frontend/vercel.json); templates for environment
+variables are [`backend/.env.example`](backend/.env.example) and
+[`frontend/.env.example`](frontend/.env.example).

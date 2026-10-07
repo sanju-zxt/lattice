@@ -16,8 +16,15 @@ class User(Base):
     company_name = Column(String, nullable=True)
     full_name = Column(String, nullable=True)
     plan = Column(String, default="starter")
+    # Subscription billing (routers/billing.py). NULL until the account has
+    # checked out -- the app runs fully without Stripe configured, and a
+    # missing customer id must never be mistaken for a paid plan.
+    stripe_customer_id = Column(String, nullable=True)
+    subscription_id = Column(String, nullable=True)
+    subscription_status = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     scans = relationship("Scan", back_populates="user")
+    billing_events = relationship("BillingEvent", back_populates="user")
     keys = relationship("KeyRecord", back_populates="user")
     proxies = relationship("ProxyRecord", back_populates="user")
     certificates = relationship("CertRecord", back_populates="user")
@@ -144,3 +151,19 @@ class ServiceIdentity(Base):
     last_attested_at = Column(DateTime, nullable=True)
     attestation_count = Column(Integer, default=0)
     user = relationship("User", back_populates="service_identities")
+
+class BillingEvent(Base):
+    """Append-only audit record of a Stripe webhook event applied to an account.
+
+    ``stripe_event_id`` is unique in practice; it is used to make webhook
+    handling idempotent, since Stripe redelivers events until they are 2xx'd.
+    """
+    __tablename__ = "billing_events"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    stripe_event_id = Column(String, nullable=True)
+    event_type = Column(String, nullable=False)
+    plan = Column(String, nullable=True)
+    payload = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    user = relationship("User", back_populates="billing_events")

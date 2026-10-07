@@ -68,6 +68,7 @@ export default function DashboardPage() {
             <span className="eyebrow hidden sm:block">Post-quantum risk</span>
           </Link>
           <div className="flex items-center gap-3">
+            <Link href="/billing" className="text-sm text-lattice-muted hover:text-lattice-text">Billing</Link>
             <Link href="/scan" className="btn btn-primary">Start scan</Link>
             <button onClick={logout} className="btn btn-ghost">Log out</button>
           </div>

@@ -37,3 +37,8 @@ qiskit-aer==0.17.2
 # --- tests ---
 pytest==8.3.3
 pytest-asyncio==0.24.0
+
+# --- billing (Stripe) ---
+# Server-side only: checkout/portal sessions are created by the backend and the
+# frontend just follows the returned URL. No stripe.js, no frontend dependency.
+stripe==16.0.0

@@ -8,7 +8,7 @@ from database.migrations import apply_migrations
 from database.models import Base
 from routers import (
     auth, scan, results, reports, sdk, keys, proxy, certs, agility, dashboard, quantum,
-    zerotrust,
+    zerotrust, billing,
 )
 from utils import crypto
 
@@ -140,7 +140,7 @@ app.add_middleware(
 for router in (auth.router, scan.router, results.router, reports.router,
                sdk.router, keys.router, proxy.router, certs.router,
                agility.router, dashboard.router, quantum.router,
-               zerotrust.router):
+               zerotrust.router, billing.router):
     app.include_router(router)
 
 

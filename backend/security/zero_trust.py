@@ -263,6 +263,34 @@ class ZeroTrustService:
         del self._identities[service_name]
         return {"service_name": service_name, "status": "removed"}
 
+    # ------------------------------------------------------------------
+    def revoke(self, service_name: str) -> dict:
+        """Revoke an identity without deleting its key material.
+
+        Revocation is not deletion: the keys stay so the audit trail can still
+        name the identity, but :meth:`attest` refuses to mint new proofs,
+        :meth:`verify_attestation` denies proofs already in circulation, and
+        the persistence layer skips revoked rows at restore, so the state
+        survives a restart.
+        """
+        rec = self._identities.get(service_name)
+        if not rec:
+            raise ValueError("Service is not enrolled")
+        if rec["status"] == "revoked":
+            raise ValueError("Service is already revoked")
+        rec["status"] = "revoked"
+        return {"service_name": service_name, "status": "revoked"}
+
+    def reinstate(self, service_name: str) -> dict:
+        """Return a revoked identity to active service, keeping its keys."""
+        rec = self._identities.get(service_name)
+        if not rec:
+            raise ValueError("Service is not enrolled")
+        if rec["status"] == "active":
+            raise ValueError("Service is already active")
+        rec["status"] = "active"
+        return {"service_name": service_name, "status": "active"}
+
     def is_enrolled(self, service_name: str) -> bool:
         return service_name in self._identities
 
@@ -324,6 +352,9 @@ class ZeroTrustService:
             "signature_bytes": len(signature),
             "issued_at": datetime.utcnow().isoformat(),
             "expires_at": expires_at.isoformat(),
+            # Reported so the persistence layer can persist the new count
+            # instead of losing it when the process restarts.
+            "attestation_count": rec["attestation_count"],
             "post_quantum_effective_bits": quantum_engine.assess(
                 REQUIRED_SIGNATURE_ALGORITHM
             ).post_quantum_effective_bits,
@@ -358,6 +389,17 @@ class ZeroTrustService:
             result["signature_valid"] = None
             result["error"] = "Service is not enrolled"
             return result
+
+        # Revocation has to reach proofs already in circulation, not just the
+        # next attest() call. The identity stays enrolled (its public key is
+        # what makes the denial checkable), but it no longer opens anything.
+        result["identity_status"] = rec.get("status", "active")
+        if rec.get("status", "active") != "active":
+            result["allowed"] = False
+            result["verdict"] = "denied"
+            result["reasons"] = result["reasons"] + [
+                f"Identity is {rec['status']}; its proofs are not accepted."
+            ]
 
         try:
             signature = base64.b64decode(token["signature"].encode("ascii"))
@@ -441,6 +483,13 @@ class ZeroTrustService:
             raise ValueError(f"Caller {caller!r} is not enrolled")
         if not callee_rec:
             raise ValueError(f"Callee {callee!r} is not enrolled")
+
+        # A revoked identity may not establish new sessions in either
+        # direction -- key agreement with a dead workload is still a session
+        # with a dead workload.
+        for label, rec in (("Caller", caller_rec), ("Callee", callee_rec)):
+            if rec.get("status", "active") != "active":
+                raise PermissionError(f"{label} identity is {rec['status']}")
 
         decision = evaluate_credential(caller_rec["identity_algorithm"])
         if not decision["allowed"]:
