@@ -4,6 +4,11 @@ sqlalchemy==2.0.30
 psycopg2-binary==2.9.9
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
+# bcrypt MUST stay <4.1: passlib 1.7.4 crashes with "password cannot be longer
+# than 72 bytes" on newer bcrypt. PyJWT is separate from python-jose —
+# routers/auth.py does `import jwt` directly.
+bcrypt==4.0.1
+PyJWT==2.14.0
 sslyze==5.2.0
 semgrep==1.75.0
 gitpython==3.1.43
