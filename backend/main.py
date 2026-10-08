@@ -130,6 +130,7 @@ app.add_middleware(
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "https://lattice.vercel.app",
+        "https://lattice-black.vercel.app", # actual Vercel alias (lattice.vercel.app is taken)
         "https://lattice.security",
     ],
     allow_credentials=True,

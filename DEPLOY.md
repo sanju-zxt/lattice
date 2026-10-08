@@ -4,14 +4,15 @@ Two services, one repo, no Docker required:
 
 | Component | Host | Config in repo | Public URL |
 |---|---|---|---|
-| Frontend — Next.js (`frontend/`) | Vercel | `frontend/vercel.json` | `https://lattice.vercel.app` → custom domain `https://lattice.security` |
+| Frontend — Next.js (`frontend/`) | Vercel | `frontend/vercel.json` | `https://lattice-black.vercel.app` → custom domain `https://lattice.security` |
 | Backend — FastAPI (`backend/`) | Render web service (Python) | `render.yaml` | `https://lattice-api.onrender.com` (name may vary) |
 | PostgreSQL 17 | Render Postgres (`lattice`, free) | `render.yaml` → `databases:` | internal only — never exposed |
 
 **Why there are no proxy rewrites.** The browser calls the backend directly at
 the absolute URL in `NEXT_PUBLIC_API_URL` (`frontend/lib/api.ts`); CORS in
-`backend/main.py` already allows `https://lattice.vercel.app` and
-`https://lattice.security`. A same-origin Vercel rewrite would only be needed
+   `backend/main.py` already allows `https://lattice.vercel.app`,
+   `https://lattice-black.vercel.app` and
+   `https://lattice.security`. A same-origin Vercel rewrite would only be needed
 to hide the backend origin — not required here, and none is configured.
 
 **Repo:** `git@github.com:sanju-zxt/lattice.git`, branch `master` (both
@@ -117,13 +118,17 @@ Frontend: `NEXT_PUBLIC_API_URL`.
    with "Use existing Build Cache" **off** if it still shows the old URL).
 
 4. **Deploy.** Build runs `npm ci` + `next build` from `frontend/`. On success
-   you get `https://lattice.vercel.app`.
+   you get the project alias — **`https://lattice-black.vercel.app`** for this
+   account (`lattice.vercel.app` itself is already registered by another user,
+   so Vercel appended a suffix when the project was created).
 
-   > Keep the Vercel project name **`lattice`** (→ `lattice.vercel.app`): that
-   > exact origin is already in the backend CORS allowlist
-   > (`backend/main.py`). Deploying under any other subdomain (or adding
-   > `www.`) requires editing `allow_origins` in `backend/main.py` — a code
-   > change this deploy setup deliberately does not make.
+   > Deploy with the project name **`lattice`** and from the **repo root**
+   > (`vercel deploy --prod` — the project's Root Directory is `frontend`, so a
+   > deploy started *inside* `frontend/` fails with "Root Directory frontend does
+   > not exist"). Whatever alias Vercel assigns must be in the backend CORS
+   > allowlist (`backend/main.py`); a different subdomain (or adding `www.`)
+   > requires editing `allow_origins` — a code change this deploy setup
+   > deliberately does not make.
 
 5. **Custom domain `lattice.security`:**
    - Vercel → Project → **Settings → Domains** → add `lattice.security`.
@@ -166,7 +171,7 @@ Authenticated flow (either via `/docs` "Try it out", the deployed UI, or curl):
 
 Frontend:
 
-- [ ] `https://lattice.vercel.app` (or `https://lattice.security`) renders the
+- [ ] `https://lattice-black.vercel.app` (or `https://lattice.security`) renders the
       dark `#080C18` landing page with Inter type.
 - [ ] Register → login → dashboard loads stats (calls `/dashboard/stats`,
       `/auth/me`).
