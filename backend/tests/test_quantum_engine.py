@@ -269,6 +269,21 @@ class TestShorCircuits:
         assert result["factored"] is False
         assert "error" in result
 
+    def test_circuit_budget_caps_the_prime_walk(self, monkeypatch):
+        """LATTICE_SHOR_MAX_BASES stops the walk early and admits it.
+
+        A prime modulus walks every coprime base -- 95 circuit executions for
+        N=97, ~160 s of CPU, enough to starve a small deployment instance into
+        a restart. The capped path must still say "not factored" and must flag
+        that the circuit budget, not the maths, ended the search.
+        """
+        monkeypatch.setenv("LATTICE_SHOR_MAX_BASES", "3")
+        result = qe.shor_factor(97, shots=128)
+        assert result["factored"] is False
+        assert "error" in result
+        assert result["circuit_bases_capped"] is True
+        assert result["bases_tried"] == 3
+
 
 class TestReport:
     @pytest.mark.slow

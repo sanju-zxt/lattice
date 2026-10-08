@@ -37,6 +37,7 @@ arithmetic and stays fast on the scan path.
 from __future__ import annotations
 
 import logging
+import os
 import re
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
@@ -563,9 +564,20 @@ def shor_factor(number: int, shots: int = 4096, exponent_bits: int = 8) -> dict:
                 "base": 2, "method": "even modulus (classical)", "circuit_executed": False}
 
     bases_tried = 0
+    # Optional circuit budget. A prime modulus walks every coprime base, so
+    # N=97 costs ~95 circuit executions (~160 s) -- fine on a workstation, but
+    # on a 0.1-CPU free instance it starves the health checks until the platform
+    # restarts the box and the client sees a 502. Set LATTICE_SHOR_MAX_BASES to
+    # stop after that many circuit attempts and fall through to the labelled
+    # classical fallback instead. Unset/0 = unlimited (local dev, test suite).
+    max_bases = int(os.getenv("LATTICE_SHOR_MAX_BASES", "0") or 0)
+    budget_hit = False
     for base in range(2, number):
         if gcd(base, number) != 1:
             continue  # not coprime: Shor's setup does not apply to this base
+        if max_bases and bases_tried >= max_bases:
+            budget_hit = True
+            break
         bases_tried += 1
         result = _shor_try_base(number, base, shots, exponent_bits)
         if result.get("factored"):
@@ -582,16 +594,18 @@ def shor_factor(number: int, shots: int = 4096, exponent_bits: int = 8) -> dict:
         if number % base == 0:
             return {"number": number, "factored": True, "factors": [base, number // base],
                     "base": base, "method": "trial division (circuit did not yield a factor)",
-                    "circuit_executed": False, "bases_tried": bases_tried}
+                    "circuit_executed": False, "bases_tried": bases_tried,
+                    "circuit_bases_capped": budget_hit}
         shared = gcd(base, number)
         if shared != 1:
             return {"number": number, "factored": True, "factors": [shared, number // shared],
                     "base": base, "method": "gcd (circuit did not yield a factor)",
-                    "circuit_executed": False, "bases_tried": bases_tried}
+                    "circuit_executed": False, "bases_tried": bases_tried,
+                    "circuit_bases_capped": budget_hit}
 
     return {"number": number, "factored": False,
             "error": "no base yielded a factor within the shot budget",
-            "bases_tried": bases_tried}
+            "bases_tried": bases_tried, "circuit_bases_capped": budget_hit}
 
 
 def _shor_try_base(number: int, base: int, shots: int, exponent_bits: int) -> dict:
