@@ -5,7 +5,7 @@ Two services, one repo, no Docker required:
 | Component | Host | Config in repo | Public URL |
 |---|---|---|---|
 | Frontend — Next.js (`frontend/`) | Vercel | `frontend/vercel.json` | `https://lattice-black.vercel.app` → custom domain `https://lattice.security` |
-| Backend — FastAPI (`backend/`) | Render web service (Python) | `render.yaml` | `https://lattice-api.onrender.com` (name may vary) |
+| Backend — FastAPI (`backend/`) | Render web service (Python) | `render.yaml` | `https://lattice-api-kl55.onrender.com` |
 | PostgreSQL 17 | Render Postgres (`lattice`, free) | `render.yaml` → `databases:` | internal only — never exposed |
 
 **Why there are no proxy rewrites.** The browser calls the backend directly at
@@ -96,6 +96,15 @@ Frontend: `NEXT_PUBLIC_API_URL`.
   period before deletion; one free database per workspace. Export or upgrade
   before expiry if the data matters.
 - 500 build minutes/month — the dependency install is the big consumer.
+- **Shor on the free instance:** a Shor circuit for a modulus > ~63 starves the
+  0.1-CPU instance until Render recycles it (client sees 502 + 30–60 s cold
+  restart), and `/health` stops answering while the event loop is blocked.
+  README bounds the promise to **composites 15–55**, which factor via real
+  circuits in ~2–4 s. `LATTICE_SHOR_MAX_BASES` (see §4) is set to `1` in the
+  Render env and keeps out-of-range/prime inputs on a fast, honestly-labelled
+  fallback instead of a hang. Deploy smoke run: 15/21/35/55 real
+  `circuit_executed: true`, 49 trial-division `circuit_bases_capped`, 53 prime
+  fast fail — all under 4 s. Do not demo N=97 against the deployed free box.
 
 ---
 
@@ -195,6 +204,7 @@ Frontend:
 | `LATTICE_MASTER_KEY` | backend | **yes — generate** | Render dashboard | sealing passphrase; never rotate (step 0) |
 | `NEXT_PUBLIC_API_URL` | frontend | no (public, but build-time) | Vercel dashboard | `https://lattice-api.onrender.com` |
 | `PYTHON_VERSION` | backend | no | `render.yaml` (hardcoded) | `3.12.10` — Render requires fully-qualified |
+| `LATTICE_SHOR_MAX_BASES` | backend | no | Render dashboard | upper bound on Shor circuit bases; `1` on the free instance (see §1 free-tier caveats), unset/`0` locally for unlimited |
 
 `.env` / `.env.local` are git-ignored (verified in `.gitignore`); the example
 files `backend/.env.example` and `frontend/.env.example` carry placeholders
