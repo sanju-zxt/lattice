@@ -62,3 +62,4 @@ secrets/
 demo/node_modules/
 demo/*.webm
 demo/*.mp4
+.vercel
