@@ -2,6 +2,18 @@
 
 Post-Quantum Cryptography startup. Built from scratch.
 
+## 💸 REVENUE PLAN session 2026-10-08 (real money, outside hackathons) — RESUME POINT
+User confirmed (via choice prompt): **make real money with Lattice**, not just pitch it.
+**DECIDED STRATEGY (services-first):**
+1. **Sell the audit service now** — the scan→risk report+CBOM+PDF that already works is the product. Price **₹25–50k per audit** (Indian mid-size), $1–2.5k enterprise. 2/mo = real income. Sales hook: NIST FIPS 203–205 + RBI quantum-risk push.
+2. **Stripe Payment Links (zero code)** — user opens own Stripe account → add "Book an audit" button to `/pricing`. I can wire it.
+3. **SaaS later (2–6mo)** — the already-built billing (`routers/billing.py`, plans, require_plan) flips on with user's Stripe keys; realistic $49/mo × 10 ≈ $490 MRR. Requires moving off Render free (0.1 CPU, expiring DB) to ~$5/mo VPS + entity/GST first.
+4. **Moat** = "NIST PQC migration-readiness" positioning; big vendors ignore the small contract.
+- **Honest reality locked in** (user asked for honesty): student success odds single-digit for a scaled company, 30–50% for side income via services. Enterprise sales cycle months → services fund SaaS. Code is AI-written (me) at user's command — user CANNOT maintain/demo it yet → they must learn talk-track demo level before selling (top fix #1). User's job = sales/marketing/demos/pitch/entity/money + directing me. Never sell absolute safety (liability) — default unassessed→unknown, cap liability to fee.
+- **The interview close** (user made me interviewer+defendant): answer to "this won't work" = **"go get the first ₹30k contract that disproves it — the first CTO who signs decides, not the skeptic."**
+- **NEXT SESSION — FIRST ACTION (user picks):** (a) wire Stripe Payment Links on /pricing, or (b) draft the one-page ₹30k audit-service offer.
+- Anything user says they were told "100% guaranteed revenue" is a mis-remembering — no such promise was made; we track checkable monthly targets instead.
+
 ## 🚀 PRODUCT + DEPLOY session 2026-10-07 — **DEPLOY COMPLETE (live)**
 **Backend LIVE:** https://lattice-api-kl55.onrender.com — `/health` 200, `quantum_ready: true`, 68 routes in `/openapi.json`. 17/17 API smoke checks (landing dark #080C18 in CSS bundle, register/login/me/scan/cbom/pdf, CORS preflight `access-control-allow-origin: https://lattice-black.vercel.app` ✅).
 **Frontend LIVE:** https://lattice-black.vercel.app (Vercel project `lattice` id `prj_FGtEUUdR8hRKK4VMdqb6nRoVIiWg`, `lattice.vercel.app` taken → suffix). `NEXT_PUBLIC_API_URL` env (id `1yIQw0ljvgiqWfDH`, Production+Preview scope) = the Render URL above.
@@ -13,30 +25,31 @@ Real-browser E2E on the deployed stack passed: landing load → login (`smoke-fe
 - Tokens: `C:\Users\Sanju\.lattice-deploy-tokens.txt` (VERCEL_TOKEN + RENDER_KEY, revocable). Scripts live in `%TEMP%\opencode\` (`render_deploy.py` needs `-u` + `$env:RENDER_KEY`, `smoke_deploy.py`, `render_env.py`, `fetch_logs.py`, `recheck.py`, `shor_deployed.py`, `time_shor.py`).
 - **Commits this session (all pushed to master, HEAD = `75f6c7d`):** `4dedf93` requirements fix, `c39a65c` CORS + DEPLOY.md, `7405cc4` gitignores, `75f6c7d` Shor cap + test. Full suite **300/300 green** (`backend/` `python -m pytest`).
 - **Additions from companion session:** `demo/ui_e2e.js`/`demo/dump_result.js` were throwaway Playwright probes (deleted; `playwright` module resolves only from `demo/`). DEPLOY.md now documents actual backend URL, Shor free-tier caveats, `LATTICE_SHOR_MAX_BASES` env row.
-- **Still OPEN from Round-1 (USER TODO):** record human voiceover (mandatory, no TTS) over `demo/lattice-demo-3min.mp4`, upload publicly (YouTube/Drive), create Devfolio team, submit Round-1 form (deck `Downloads\Q-Hack_India26.pptx` + video + repo).
+- **Pitch assets (repo):** 10-slide deck `demo\lattice-pitch-deck.pptx` + silent 3-min demo video (`demo/lattice-demo-3min.mp4`) + shot script (`demo\DEMO-SCRIPT.md`). **USER TODO: record human voiceover over the video (mandatory, no TTS), then upload publicly.**
 
-## 🏁 Q-Hack Round-1 submission state — SAVED 2026-10-06 (end of session)
+## ⚠️ NEVER CLAIM HACKATHON PARTICIPATION (user confirmed 2026-10-21)
+There is **no** Q-Hack / Devfolio / hackathon-round participation or result for Lattice. It did not happen. Do not put it in any resume, email, LinkedIn profile, deck, README or pitch — and do not tell a recruiter "I made Round 1" or "I was selected". Lattice's proof points are: live backend + frontend URLs, 68 API routes, 300-test suite, real Shor/Grover circuits, Stripe billing, Zero Trust audit trail. That is more than enough — the deck and demo video are generic pitch assets, not a competition entry.
+
+## 🏁 Pitch-asset + Shor-verification session — SAVED 2026-10-06 (end of session)
 **Repo: pushed, clean, green.** `master` = `origin/master`
 (`git@github.com:sanju-zxt/lattice.git`), HEAD **`127357e`** "Polish UI/UX, fix
-Shor verification, add demo + deck for Q-Hack; keep honest claims".
+Shor verification, add demo + deck; keep honest claims".
 **235 tests passing** (`cd backend; python -m pytest`, exit 0).
 
-### Q-HACK INDIA 2026 (Devfolio) — Round 1 deliverables
-Track: **Quantum Security & Cryptography**. All built this session:
-- **Deck (10 slides):** `C:\Users\Sanju\Downloads\Q-Hack_India26.pptx` +
-  `demo\Q-Hack_India26.pptx` (builder: `C:\Users\Sanju\build_deck.py`, python-pptx,
-  dark #080C18/cyan/violet). Honest Shor/Grover claims only.
+### Deck + demo deliverables (generic pitch assets — NOT a competition entry)
+All built this session:
+- **Deck (10 slides):** `demo\lattice-pitch-deck.pptx` (builder: `C:\Users\Sanju\build_deck.py`,
+  python-pptx, dark #080C18/cyan/violet). Honest Shor/Grover claims only.
 - **Demo video (silent, 179.6s ≈ 3:00):** `demo\lattice-demo-3min.mp4`
   (recorder: `demo\record_demo.js`, playwright@1.62.1 in `demo\node_modules`).
   Flow: landing→login→dashboard→live scan→risk-65 results→CBOM/PDF→layers→
   live Shor in Swagger (`POST /quantum/shor/factor {"number":15}`)→Grover→close.
-  **USER MUST RECORD HUMAN VOICEOVER** over it (Devfolio: no AI avatars/TTS).
+  **USER MUST RECORD HUMAN VOICEOVER** over it (no AI avatars/TTS).
   Script with 8-shot/180s timeline: `demo\DEMO-SCRIPT.md`.
 - README publishable (Shor table = real circuit output). Secrets gitignored;
   `demo/*.mp4`, `demo/*.webm`, `demo/node_modules` ignored too.
-- **USER TODO:** record voiceover, upload video (YouTube/Drive public),
-  create Devfolio team (MANDATORY), submit Round-1 form (deck + video + repo
-  + details). Scoring: impl 30%, quantum 20%, originality 20%.
+- **USER TODO:** record voiceover, upload video (YouTube/Drive public) to use
+  as a portfolio/demo asset on the website and in pitches.
 
 ### Session 2026-10-06 also shipped
 - **Shor fixed for real** (was trial-division disguised): complement-pattern mcx

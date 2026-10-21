@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Build the Q-HACK INDIA 2026 submission deck for Lattice (10 slides, 16:9, dark theme).
+"""Build the Lattice product pitch deck (10 slides, 16:9, dark theme).
 
 All numbers come from README.md / AGENTS.md or live API verification (2026-10-06).
-Run: python build_qhack_deck.py
+Run: python build_pitch_deck.py
 """
 import shutil
 from pptx import Presentation
@@ -13,8 +13,8 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.oxml.ns import qn
 
-OUT1 = r"C:\Users\Sanju\Downloads\Q-Hack_India26.pptx"
-OUT2 = r"C:\Users\Sanju\lattice\demo\Q-Hack_India26.pptx"
+OUT1 = r"C:\Users\Sanju\Downloads\lattice-pitch-deck-v2.pptx"
+OUT2 = r"C:\Users\Sanju\lattice\demo\lattice-pitch-deck-v2.pptx"
 
 BG      = RGBColor(0x08, 0x0C, 0x18)
 CYAN    = RGBColor(0x00, 0xD4, 0xFF)
@@ -31,7 +31,7 @@ LINE    = RGBColor(0x1E, 0x29, 0x3B)
 CALLOUT = RGBColor(0x14, 0x10, 0x2E)
 FONT    = "Segoe UI"
 
-FOOTER_TEXT = "Q-HACK INDIA 2026 | Quantum Security & Cryptography"
+FOOTER_TEXT = "Lattice | Post-Quantum Crypto Risk Intelligence"
 TOTAL = 10
 
 prs = Presentation()
@@ -198,7 +198,7 @@ def callout(slide, l, t, w, h, lead, rest, size=17):
 # ---------------------------------------------------------------- slide 1: title
 s = new_slide()
 tf = textbox(s, 1.0, 2.05, 11.3, 0.4)
-para(tf, "Q-HACK INDIA 2026  \u00b7  TRACK: QUANTUM SECURITY & CRYPTOGRAPHY",
+para(tf, "PRODUCT PITCH DECK  \u00b7  POST-QUANTUM CRYPTO RISK INTELLIGENCE",
      16, CYAN, bold=True, first=True, space_after=0)
 tf = textbox(s, 1.0, 2.6, 11.3, 1.9)
 p = tf.paragraphs[0]
@@ -412,7 +412,7 @@ tfa = ask.text_frame
 tfa.margin_left = tfa.margin_right = Inches(0.3)
 tfa.margin_top = Inches(0.35)
 para(tfa, "THE ASK", 18, CYAN, bold=True, first=True, space_after=14)
-para(tfa, "[INSERT ASK \u2014 pilot, mentorship or votes]", 17, WHITE, space_after=22)
+para(tfa, "[INSERT ASK \u2014 pilot, partnership or feedback]", 17, WHITE, space_after=22)
 para(tfa, "Contact", 15, CYAN, bold=True, space_after=8)
 para(tfa, "[team email]", 16, MUTED, space_after=6)
 para(tfa, "[GitHub repo URL]", 16, MUTED, space_after=0)

@@ -1,6 +1,6 @@
-# Lattice — Q-Hack India 2026, Round 1 — 3-Minute Demo Script
+# Lattice — 3-Minute Demo Script
 
-Track: Quantum Security & Cryptography · Total runtime **180s exactly** · Human VO (one team member, read aloud, conversational) · 1920×1080, 30fps
+Focus: Quantum Security & Cryptography · Total runtime **180s exactly** · Human VO (read aloud, conversational) · 1920×1080, 30fps
 Read the VO lines like you're explaining it to a friend — contractions, natural pace (~2.5 words/sec). Do not read the [VISUAL] cues aloud.
 
 ## Shot timeline

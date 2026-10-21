@@ -127,7 +127,7 @@ matrix larger than its declared `num_qubits`) before discarding this approach.
   false claim — it says "Qiskit-Aer runs Shor's algorithm and factors small
   composites". That sentence is correct *only* after the WIP patch is fixed and
   committed. **Do not publish the README or the deck until then.**
-- Deck not started: `C:\Users\Sanju\Downloads\Q-Hack_India26.pptx`, ≤10 slides.
+- Deck (pitch asset): `C:\Users\Sanju\lattice\demo\lattice-pitch-deck.pptx`, ≤10 slides.
 - `C:\Users\Sanju\lattice\AGENTS.md` is stale — claims no git, 41 routes, "LIVE".
   Actual: 61 routes, 5 commits, 213 tests.
 - Native `liboqs-python` still cannot load on this machine (WinError 2). Pure

@@ -1,6 +1,6 @@
-# Q-Hack India 2026 — Lattice 3-Minute Demo Script
+# Lattice — 3-Minute Demo Script
 
-**Track:** Quantum Security & Cryptography
+**Focus:** Quantum Security & Cryptography
 **Deliverable:** ≤3:00 demo video, screen recording + **human voiceover required**.
 **Style note (hard rule):** No AI avatars. No TTS / synthetic voice. One real
 human, one take (or one clean edit pass). If a line can't be spoken naturally, cut it.

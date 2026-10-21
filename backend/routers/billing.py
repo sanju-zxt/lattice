@@ -5,7 +5,7 @@ Design rules for this router:
 * **Demo-safe.** Every Stripe-backed route checks its env vars at call time and
   returns ``503 Billing not configured`` when they are missing, so the app runs
   end-to-end with no Stripe account at all (that is how the test suite and the
-  Q-Hack demo run).
+  demo run).
 * **No stripe.js.** Checkout is created server-side; the frontend only follows
   the returned URL. The backend needs ``stripe`` (Python), nothing else.
 * **Webhook is the source of truth for plan changes.** Checkout only redirects;
