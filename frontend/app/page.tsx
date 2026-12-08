@@ -108,6 +108,12 @@ export default function Home() {
               GitHub
             </a>
             <Link
+              href="/book"
+              className="btn btn-primary text-sm"
+            >
+              Book an Audit
+            </Link>
+            <Link
               href="/login"
               className="text-lattice-text transition-colors hover:text-lattice-cyan"
             >
@@ -137,6 +143,9 @@ export default function Home() {
             <a href={DOCS_URL} className="btn btn-ghost">
               View docs
             </a>
+            <Link href="/book" className="btn btn-ghost">
+              Book an Audit
+            </Link>
           </div>
           <p className="eyebrow tnum mt-10 text-lattice-muted fade-up [animation-delay:240ms]">
             <span className="text-lattice-cyan">235</span> tests · FIPS 203/204 · 61 API

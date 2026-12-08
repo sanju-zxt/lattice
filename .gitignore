@@ -63,3 +63,6 @@ demo/node_modules/
 demo/*.webm
 demo/*.mp4
 .vercel
+
+# Local notes (do not commit)
+docs/AUDIT-PAYMENT-LINKS.local.txt

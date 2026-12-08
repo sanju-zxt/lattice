@@ -62,6 +62,9 @@ export default function PricingPage() {
             <a href={DOCS_URL} className="text-lattice-muted transition-colors hover:text-lattice-cyan">
               Docs
             </a>
+            <Link href="/book" className="btn btn-primary text-sm">
+              Book an Audit
+            </Link>
             <Link href="/login" className="text-lattice-text transition-colors hover:text-lattice-cyan">
               Sign in
             </Link>
