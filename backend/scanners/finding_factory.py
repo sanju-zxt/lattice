@@ -120,38 +120,28 @@ def build_finding(
     distinction is surfaced so an auditor knows what was measured.
     """
     assessment = assess(algorithm)
-    # The assess() function returns a Primitive dataclass with fields:
-    # family, algorithm, key_size_bits, security_bits, quantum_algorithm,
-    # quantum_effective_bits, components. No severity field, so we derive it.
-    sev = _severity_from_assessment(assessment)
-    level = _worst(risk_level or "unknown", sev)
+    # QuantumAssessment fields: algorithm, primitive_family, quantum_algorithm,
+    # classical_security_bits, post_quantum_effective_bits, quantum_vulnerable,
+    # severity, rationale, key_size_bits, quantum_speedup, components, evidence
+    level = _worst(risk_level or "unknown", assessment.severity)
 
     if effort_days is None:
         effort_days = 1 if family_effort(asset_type) == "low" else 2
 
     fix, standard = _replacement_for(assessment, algorithm, asset_type)
 
-    # Compute quantum vulnerability: Shor-broken (effective_bits=0) or Grover-weakened below target
-    q_vuln = (assessment.quantum_algorithm == "Shor" and assessment.quantum_effective_bits == 0) or \
-             (assessment.quantum_algorithm == "Grover" and assessment.quantum_effective_bits < 112)
+    # Compute quantum vulnerability from assessment
+    q_vuln = assessment.quantum_vulnerable
 
     if regulatory_impact is None:
-        if assessment.quantum_algorithm == "Shor" and assessment.quantum_effective_bits == 0:
+        if assessment.quantum_algorithm == "Shor" and assessment.post_quantum_effective_bits == 0:
             regulatory_impact = "NIST IR 8547 / CNSA 2.0 -- Shor-exposed, no key-size remedy"
         elif q_vuln:
             regulatory_impact = "NIST SP 800-57 Rev. 5 -- below post-quantum target"
         else:
             regulatory_impact = "None"
 
-    # Derive rationale from assessment
-    if assessment.quantum_algorithm == "Shor":
-        rationale = f"Broken by Shor's algorithm; {assessment.key_size_bits}-bit {assessment.family} offers 0 post-quantum bits"
-    elif assessment.quantum_algorithm == "Grover":
-        rationale = f"Grover's algorithm reduces {assessment.security_bits}-bit {assessment.family} to {assessment.quantum_effective_bits} effective bits"
-    elif assessment.family == "post-quantum":
-        rationale = f"Post-quantum algorithm ({assessment.algorithm}) with {assessment.quantum_effective_bits} bits of quantum security"
-    else:
-        rationale = f"Unknown quantum status for {assessment.algorithm}"
+    rationale = assessment.rationale
 
     return {
         "asset_type": asset_type,
@@ -160,13 +150,13 @@ def build_finding(
         # --- quantum verdict, computed rather than asserted ---
         "quantum_vulnerable": q_vuln,
         "quantum_algorithm": assessment.quantum_algorithm,
-        "primitive_family": assessment.family,
-        "post_quantum_effective_bits": assessment.quantum_effective_bits,
-        "classical_security_bits": assessment.security_bits,
+        "primitive_family": assessment.primitive_family,
+        "post_quantum_effective_bits": assessment.post_quantum_effective_bits,
+        "classical_security_bits": assessment.classical_security_bits,
         "key_size_bits": assessment.key_size_bits,
-        "quantum_speedup": "quadratic" if assessment.quantum_algorithm == "Grover" else ("exponential" if assessment.quantum_algorithm == "Shor" else "none"),
+        "quantum_speedup": assessment.quantum_speedup or ("quadratic" if assessment.quantum_algorithm == "Grover" else ("exponential" if assessment.quantum_algorithm == "Shor" else "none")),
         "quantum_rationale": rationale,
-        "components": [{"family": c.family, "algorithm": c.algorithm, "quantum_algorithm": c.quantum_algorithm, "effective_bits": c.quantum_effective_bits} for c in assessment.components],
+        "components": assessment.components,  # already list of dicts from QuantumAssessment.to_dict()
         # --- contextual ---
         "risk_level": level,
         "detected_by": detected_by,
@@ -184,15 +174,7 @@ def build_finding(
 
 def _severity_from_assessment(assessment) -> str:
     """Map assessment to a severity level for finding ranking."""
-    if assessment.quantum_algorithm == "Shor" and assessment.quantum_effective_bits == 0:
-        return "critical"
-    if assessment.quantum_algorithm == "Grover" and assessment.quantum_effective_bits < 112:
-        return "high"
-    if assessment.family == "post-quantum":
-        return "safe"
-    if assessment.family == "unknown":
-        return "unknown"
-    return "medium"
+    return assessment.severity
 
 
 def family_effort(asset_type: str) -> str:
