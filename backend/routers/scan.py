@@ -2,18 +2,21 @@
 import asyncio
 import logging
 import uuid
+from datetime import datetime
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session
 from database.connection import get_db
-from database.models import Scan, Finding, User
+from database.models import Scan, Finding, User, ScanSchedule
 from routers.auth import get_current_user
 from engines.risk_scorer import calculate_org_risk_score
 from scanners.network_scanner import scan_network
 from scanners.cert_scanner import scan_certificates
 from scanners.code_scanner import scan_code
 from scanners.container_scanner import scan_containers
+from apscheduler.triggers.cron import CronTrigger
 
 router = APIRouter(prefix="/scan", tags=["scan"])
 logger = logging.getLogger(__name__)
@@ -26,6 +29,163 @@ class ScanRequest(BaseModel):
     scan_code: bool = False
     scan_certs: bool = True
     scan_containers: bool = False
+
+
+class ScheduleCreate(BaseModel):
+    domain: str
+    frequency: str = Field(..., description="Cron expression, e.g. '0 2 * * *' for daily at 2 AM")
+    depth: str = Field(default="standard", pattern="^(quick|standard|deep)$")
+    enabled: bool = True
+
+
+class ScheduleResponse(BaseModel):
+    id: str
+    domain: str
+    frequency: str
+    depth: str
+    enabled: bool
+    next_run: Optional[datetime]
+    created_at: datetime
+
+
+class ScanHistoryResponse(BaseModel):
+    scans: list
+    total: int
+    page: int
+    page_size: int
+
+
+@router.post("/schedule", response_model=ScheduleResponse)
+def create_schedule(
+    req: ScheduleCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Create a scheduled scan."""
+    try:
+        CronTrigger.from_crontab(req.frequency)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid cron expression: {e}")
+
+    # Compute next_run from cron
+    trigger = CronTrigger.from_crontab(req.frequency)
+    next_run = trigger.get_next_fire_time(None, datetime.utcnow())
+
+    schedule = ScanSchedule(
+        user_id=user.id,
+        domain=req.domain,
+        frequency=req.frequency,
+        depth=req.depth,
+        enabled=req.enabled,
+        next_run=next_run,
+    )
+    db.add(schedule)
+    db.commit()
+    db.refresh(schedule)
+
+    return ScheduleResponse(
+        id=str(schedule.id),
+        domain=schedule.domain,
+        frequency=schedule.frequency,
+        depth=schedule.depth,
+        enabled=schedule.enabled,
+        next_run=schedule.next_run,
+        created_at=schedule.created_at,
+    )
+
+
+@router.get("/schedules", response_model=list[ScheduleResponse])
+def list_schedules(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """List all scheduled scans for the current user."""
+    schedules = db.query(ScanSchedule).filter(ScanSchedule.user_id == user.id).order_by(desc(ScanSchedule.created_at)).all()
+    return [
+        ScheduleResponse(
+            id=str(s.id),
+            domain=s.domain,
+            frequency=s.frequency,
+            depth=s.depth,
+            enabled=s.enabled,
+            next_run=s.next_run,
+            created_at=s.created_at,
+        )
+        for s in schedules
+    ]
+
+
+@router.delete("/schedule/{schedule_id}")
+def delete_schedule(
+    schedule_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Delete a scheduled scan."""
+    schedule = db.query(ScanSchedule).filter(
+        ScanSchedule.id == schedule_id,
+        ScanSchedule.user_id == user.id,
+    ).first()
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    db.delete(schedule)
+    db.commit()
+    return {"message": "Schedule deleted"}
+
+
+@router.get("/history", response_model=ScanHistoryResponse)
+def scan_history(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    status: Optional[str] = Query(None, description="Filter by status: pending, running, completed, failed"),
+    domain: Optional[str] = Query(None, description="Filter by domain (partial match)"),
+    date_from: Optional[datetime] = Query(None, description="Filter scans started after this date"),
+    date_to: Optional[datetime] = Query(None, description="Filter scans started before this date"),
+    risk_min: Optional[float] = Query(None, ge=0, le=100, description="Minimum risk score"),
+    risk_max: Optional[float] = Query(None, ge=0, le=100, description="Maximum risk score"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Get paginated scan history with filters."""
+    query = db.query(Scan).filter(Scan.user_id == user.id)
+
+    if status:
+        query = query.filter(Scan.status == status)
+    if domain:
+        query = query.filter(Scan.domain.ilike(f"%{domain}%"))
+    if date_from:
+        query = query.filter(Scan.started_at >= date_from)
+    if date_to:
+        query = query.filter(Scan.started_at <= date_to)
+    if risk_min is not None:
+        query = query.filter(Scan.risk_score >= risk_min)
+    if risk_max is not None:
+        query = query.filter(Scan.risk_score <= risk_max)
+
+    total = query.count()
+    scans = query.order_by(desc(Scan.started_at)).offset((page - 1) * page_size).limit(page_size).all()
+
+    return ScanHistoryResponse(
+        scans=[
+            {
+                "scan_id": str(s.id),
+                "domain": s.domain,
+                "status": s.status,
+                "risk_score": s.risk_score,
+                "total_assets": s.total_assets,
+                "critical_count": s.critical_count,
+                "high_count": s.high_count,
+                "medium_count": s.medium_count,
+                "low_count": s.low_count,
+                "started_at": s.started_at.isoformat() if s.started_at else None,
+                "completed_at": s.completed_at.isoformat() if s.completed_at else None,
+            }
+            for s in scans
+        ],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.post("/start")

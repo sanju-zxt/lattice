@@ -17,6 +17,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
+from functools import lru_cache
+from typing import Any
 
 import requests
 
@@ -24,8 +27,13 @@ from scanners.finding_factory import build_finding, clean_note, unavailable_find
 
 logger = logging.getLogger(__name__)
 
-_TIMEOUT = 12
+_TIMEOUT = 30
 _MAX_CERTS = 40
+_MAX_RETRIES = 3
+_CACHE_TTL = 3600  # 1 hour in seconds
+
+# In-memory cache for crt.sh responses
+_crtsh_cache: dict[str, tuple[float, Any]] = {}
 
 # Map known CA issuer names to likely signature algorithms.
 # Most modern public CAs use SHA-256 with RSA for DV/OV certs.
@@ -120,11 +128,18 @@ async def scan_certificates(domain: str | None):
         certs, error = [], f"{type(exc).__name__}: {exc}"
 
     if error:
-        return [unavailable_finding(
-            asset_type="certificate", location=domain,
-            reason=f"Certificate Transparency lookup failed ({error}).",
-            detected_by="cert_scanner/crt.sh",
-        )]
+        # Fallback: try to return cached data if available
+        cached = _get_cached_crtsh(domain)
+        if cached:
+            logger.info("crt.sh failed for %s, returning cached data (%d certificates)", domain, len(cached))
+            certs = cached
+            error = None
+        else:
+            return [unavailable_finding(
+                asset_type="certificate", location=domain,
+                reason=f"Certificate Transparency lookup failed ({error}) and no cached data available.",
+                detected_by="cert_scanner/crt.sh",
+            )]
 
     if not certs:
         return [clean_note(asset_type="certificate", location=domain, checked=0,
@@ -145,24 +160,83 @@ async def scan_certificates(domain: str | None):
 
 def _fetch_crtsh(domain: str) -> tuple[list[dict], str | None]:
     """Return (certificates, error). Exactly one of the two is meaningful."""
-    try:
-        response = requests.get(
-            f"https://crt.sh/?q=%25.{domain}&output=json",
-            timeout=_TIMEOUT,
-            headers={"User-Agent": "LatticePQC/1.0 (post-quantum readiness scanner)"},
-        )
-    except requests.RequestException as exc:
-        return [], f"{type(exc).__name__}: {exc}"
+    # Check cache first
+    now = time.time()
+    if domain in _crtsh_cache:
+        cached_time, cached_data = _crtsh_cache[domain]
+        if now - cached_time < _CACHE_TTL:
+            logger.debug("Using cached crt.sh response for %s", domain)
+            return cached_data, None
 
-    if response.status_code != 200:
-        return [], f"crt.sh returned HTTP {response.status_code}"
-    try:
-        payload = response.json()
-    except ValueError:
-        return [], "crt.sh returned a non-JSON response"
-    if not isinstance(payload, list):
-        return [], "crt.sh returned an unexpected payload shape"
-    return payload[:_MAX_CERTS], None
+    # Retry logic with exponential backoff
+    last_error = None
+    for attempt in range(_MAX_RETRIES):
+        try:
+            response = requests.get(
+                f"https://crt.sh/?q=%25.{domain}&output=json",
+                timeout=_TIMEOUT,
+                headers={"User-Agent": "LatticePQC/1.0 (post-quantum readiness scanner)"},
+            )
+        except requests.RequestException as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            if attempt < _MAX_RETRIES - 1:
+                wait_time = 2 ** attempt  # exponential backoff: 1s, 2s, 4s
+                logger.warning("crt.sh request failed for %s (attempt %d/%d), retrying in %ds: %s",
+                               domain, attempt + 1, _MAX_RETRIES, wait_time, last_error)
+                time.sleep(wait_time)
+                continue
+            return [], last_error
+
+        if response.status_code != 200:
+            last_error = f"crt.sh returned HTTP {response.status_code}"
+            if attempt < _MAX_RETRIES - 1:
+                wait_time = 2 ** attempt
+                logger.warning("crt.sh returned %d for %s (attempt %d/%d), retrying in %ds",
+                               response.status_code, domain, attempt + 1, _MAX_RETRIES, wait_time)
+                time.sleep(wait_time)
+                continue
+            return [], last_error
+
+        try:
+            payload = response.json()
+        except ValueError:
+            last_error = "crt.sh returned a non-JSON response"
+            if attempt < _MAX_RETRIES - 1:
+                wait_time = 2 ** attempt
+                logger.warning("crt.sh non-JSON for %s (attempt %d/%d), retrying in %ds",
+                               domain, attempt + 1, _MAX_RETRIES, wait_time)
+                time.sleep(wait_time)
+                continue
+            return [], last_error
+
+        if not isinstance(payload, list):
+            last_error = "crt.sh returned an unexpected payload shape"
+            if attempt < _MAX_RETRIES - 1:
+                wait_time = 2 ** attempt
+                logger.warning("crt.sh unexpected shape for %s (attempt %d/%d), retrying in %ds",
+                               domain, attempt + 1, _MAX_RETRIES, wait_time)
+                time.sleep(wait_time)
+                continue
+            return [], last_error
+
+        # Success - cache the result
+        result = payload[:_MAX_CERTS]
+        _crtsh_cache[domain] = (now, result)
+        return result, None
+
+    # Should not reach here, but just in case
+    return [], last_error or "Unknown error"
+
+
+def _get_cached_crtsh(domain: str) -> list[dict] | None:
+    """Get cached crt.sh response if available and not expired."""
+    now = time.time()
+    if domain in _crtsh_cache:
+        cached_time, cached_data = _crtsh_cache[domain]
+        if now - cached_time < _CACHE_TTL:
+            logger.debug("Using cached crt.sh response for %s (fallback)", domain)
+            return cached_data
+    return None
 
 
 def _finding(domain: str, cert: dict) -> dict:

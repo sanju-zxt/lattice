@@ -8,6 +8,20 @@ from datetime import datetime
 import uuid
 from database.connection import Base
 
+
+class ScanSchedule(Base):
+    """Scheduled scan configuration for recurring scans."""
+    __tablename__ = "scan_schedules"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    domain = Column(String, nullable=False)
+    frequency = Column(String, nullable=False)  # cron expression
+    depth = Column(String, default="standard")  # quick, standard, deep
+    enabled = Column(Boolean, default=True)
+    next_run = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
 class User(Base):
     __tablename__ = "users"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

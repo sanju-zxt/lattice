@@ -50,6 +50,69 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # noqa: BLE001 - never block startup on this
         logger.warning("KMS: key restore skipped: %s", exc)
 
+    # Start APScheduler for scheduled scans
+    scheduler = None
+    try:
+        from apscheduler.schedulers.asyncio import AsyncIOScheduler
+        from apscheduler.triggers.cron import CronTrigger
+        from database.connection import SessionLocal
+        from database.models import ScanSchedule, Scan
+        from routers.scan import run_scan_pipeline
+        from datetime import datetime
+
+        scheduler = AsyncIOScheduler()
+
+        async def check_due_schedules():
+            """Check for due scheduled scans and trigger them."""
+            with SessionLocal() as db:
+                now = datetime.utcnow()
+                due_schedules = db.query(ScanSchedule).filter(
+                    ScanSchedule.enabled == True,
+                    ScanSchedule.next_run != None,
+                    ScanSchedule.next_run <= now,
+                ).all()
+
+                for schedule in due_schedules:
+                    # Create a new scan from the schedule
+                    new_scan = Scan(
+                        user_id=schedule.user_id,
+                        domain=schedule.domain,
+                        status="pending",
+                    )
+                    db.add(new_scan)
+                    db.commit()
+                    db.refresh(new_scan)
+
+                    # Determine scan options based on depth
+                    depth_options = {
+                        "quick": {"scan_network": True, "scan_code": False, "scan_certs": True, "scan_containers": False},
+                        "standard": {"scan_network": True, "scan_code": True, "scan_certs": True, "scan_containers": False},
+                        "deep": {"scan_network": True, "scan_code": True, "scan_certs": True, "scan_containers": True},
+                    }
+                    opts = depth_options.get(schedule.depth, depth_options["standard"])
+
+                    # Trigger the scan pipeline
+                    import asyncio
+                    asyncio.create_task(run_scan_pipeline(str(new_scan.id), {
+                        "domain": schedule.domain,
+                        **opts,
+                    }))
+
+                    # Update next_run
+                    trigger = CronTrigger.from_crontab(schedule.frequency)
+                    schedule.next_run = trigger.get_next_fire_time(None, datetime.utcnow())
+                    schedule.updated_at = datetime.utcnow()
+                    db.commit()
+
+                    logger.info("Triggered scheduled scan %s for domain %s (schedule %s)", new_scan.id, schedule.domain, schedule.id)
+
+        # Add job to run every minute
+        scheduler.add_job(check_due_schedules, "interval", minutes=1, id="check_schedules", replace_existing=True)
+        scheduler.start()
+        logger.info("APScheduler started for scheduled scans")
+    except Exception as exc:  # noqa: BLE001 - never block startup on this
+        logger.warning("APScheduler startup skipped: %s", exc)
+
     if crypto.has_real_pqc():
         logger.info("Post-quantum backend: %s", crypto.backend_info()["backend"])
     else:
@@ -57,7 +120,13 @@ async def lifespan(app: FastAPI):
             "NO post-quantum backend loaded -- ML-DSA/ML-KEM endpoints will fail. "
             "Install: pip install kyber-py dilithium-py"
         )
+
     yield
+
+    # Shutdown scheduler
+    if scheduler:
+        scheduler.shutdown()
+        logger.info("APScheduler shut down")
 
 
 app = FastAPI(

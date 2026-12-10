@@ -24,6 +24,7 @@ cryptography==41.0.7
 aiofiles==23.2.1
 httpx==0.27.0
 slowapi==0.1.9
+apscheduler==3.10.4
 
 # --- post-quantum crypto ---
 # kyber-py and dilithium-py are pure-Python FIPS 203 / FIPS 204 reference

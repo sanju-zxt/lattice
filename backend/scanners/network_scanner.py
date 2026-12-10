@@ -26,12 +26,14 @@ from utils.pqc_algorithms import BREAK_YEAR_BY_KEY_SIZE, VULNERABLE_KEY_EXCHANGE
 
 logger = logging.getLogger(__name__)
 
+# Try to import sslyze; on free tiers (e.g., Render free) it may not be available
 try:
     from sslyze import Scanner, ServerNetworkLocation, ServerScanRequest, ScanCommand
 
     HAS_SSLYZE = True
 except ImportError:  # pragma: no cover
     HAS_SSLYZE = False
+    logger.info("sslyze not available - TLS scanning will return unavailable status")
 
 
 async def scan_network(domain: str | None):
@@ -44,10 +46,22 @@ async def scan_network(domain: str | None):
         )]
 
     if not HAS_SSLYZE:
-        return [unavailable_finding(
-            asset_type="network", location=domain,
-            reason="sslyze is not installed, so the TLS stack could not be inspected.",
+        # Return a finding indicating TLS scan is unavailable on free tier
+        # This is a "mock" finding with algorithm="unavailable" to show the limitation
+        return [build_finding(
+            asset_type="network",
+            location=domain,
+            algorithm="unavailable",
+            details=(
+                "TLS scan unavailable on free tier: sslyze is not installed. "
+                "The TLS stack could not be inspected. Upgrade to a paid tier "
+                "or install sslyze to enable TLS scanning."
+            ),
+            risk_level="unknown",
             detected_by="network_scanner",
+            effort_days=0,
+            break_year_estimate=None,
+            inferred=True,
         )]
 
     try:
