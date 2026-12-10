@@ -90,6 +90,7 @@ export default function DashboardPage() {
           </Link>
           <div className="flex items-center gap-3">
             <Link href="/billing" className="text-sm text-lattice-muted hover:text-lattice-text">Billing</Link>
+            <Link href="/settings" className="text-sm text-lattice-muted hover:text-lattice-text">Settings</Link>
             <Link href="/scan/wizard" className="btn btn-primary">New Scan</Link>
             <button onClick={logout} className="btn btn-ghost">Log out</button>
           </div>
