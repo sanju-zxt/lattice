@@ -193,6 +193,13 @@ export default function ScanPage() {
             </p>
           </div>
         )}
+
+        {/* Link to wizard */}
+        <div className="mt-8 text-center fade-up">
+          <Link href="/scan/wizard" className="btn btn-ghost">
+            Advanced: Multi-target, scheduled, or custom depth → Scan Wizard
+          </Link>
+        </div>
       </div>
     </div>
   );
