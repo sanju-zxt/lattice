@@ -133,6 +133,24 @@ def delete_schedule(
     return {"message": "Schedule deleted"}
 
 
+@router.delete("/{scan_id}")
+def delete_scan(
+    scan_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Delete a scan and its findings (owner only)."""
+    scan = db.query(Scan).filter(Scan.id == scan_id).first()
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    if str(scan.user_id) != str(user.id):
+        raise HTTPException(status_code=403, detail="Not your scan")
+    db.query(Finding).filter(Finding.scan_id == scan.id).delete(synchronize_session=False)
+    db.delete(scan)
+    db.commit()
+    return {"message": "Scan deleted"}
+
+
 @router.get("/history", response_model=ScanHistoryResponse)
 def scan_history(
     page: int = Query(1, ge=1),
