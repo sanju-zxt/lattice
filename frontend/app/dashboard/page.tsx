@@ -3,9 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
-  AreaChart, Area, XAxis as AreaXAxis, YAxis as AreaYAxis, Tooltip as AreaTooltip,
-  CartesianGrid as AreaCartesianGrid,
+  AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
 } from "recharts";
 import api from "@/lib/api";
 
@@ -78,6 +76,9 @@ export default function DashboardPage() {
     </div>
   );
 
+  // Derive scans list based on active tab
+  const scans = activeTab === "recent" ? (stats?.recent_scans || []) : (stats?.all_scans || []);
+
   return (
     <div className="min-h-screen bg-lattice-bg text-lattice-text">
       <nav className="border-b border-lattice-line">
@@ -144,7 +145,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Risk Trend Chart + Recent Scans */}
+        {/* Risk Trend Chart + Quick Actions */}
         <div className="grid lg:grid-cols-3 gap-6 mb-8 fade-up">
           {/* Risk Trend - 2/3 width */}
           <section className="lg:col-span-2 panel shadow-panel">
@@ -164,15 +165,15 @@ export default function DashboardPage() {
                         <stop offset="100%" stopColor="#00D4FF" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <AreaCartesianGrid horizontal={true} vertical={false} stroke="rgba(255,255,255,0.05)" />
-                    <AreaXAxis
+                    <CartesianGrid horizontal={true} vertical={false} stroke="rgba(255,255,255,0.05)" />
+                    <XAxis
                       dataKey="date"
                       tick={{ fill: "#5C6680", fontSize: 10, fontFamily: "monospace" }}
                       axisLine={{ stroke: "rgba(255,255,255,0.07)" }}
                       tickLine={false}
                       tickFormatter={(v) => new Date(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                     />
-                    <AreaYAxis
+                    <YAxis
                       type="number"
                       domain={[0, "dataMax + 10"]}
                       allowDecimals={false}
@@ -180,7 +181,7 @@ export default function DashboardPage() {
                       axisLine={false}
                       tickLine={false}
                     />
-                    <AreaTooltip
+                    <Tooltip
                       cursor={{ fill: "rgba(255,255,255,0.03)" }}
                       contentStyle={{
                         background: "#0E1428",
@@ -274,8 +275,6 @@ export default function DashboardPage() {
             <Link href="/scans" className="text-sm text-lattice-cyan hover:text-lattice-cyan/80">View all →</Link>
           </div>
 
-          const scans = activeTab === "recent" ? (stats?.recent_scans || []) : (stats?.all_scans || []);
-          
           {scans?.length ? (
             <div className="overflow-x-auto">
               <table className="tbl">
