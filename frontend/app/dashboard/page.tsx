@@ -338,15 +338,15 @@ export default function DashboardPage() {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (confirm(`Delete scan for ${s.domain}?`)) {
-                                  api.delete(`/scans/${s.id}`).then(() => {
-                                    setStats(prev => ({
-                                      ...prev,
-                                      recent_scans: prev.recent_scans?.filter((x: any) => x.id !== s.id),
-                                      all_scans: prev.all_scans?.filter((x: any) => x.id !== s.id),
-                                    }));
-                                  });
-                                }
+                                if (!confirm(`Delete scan for ${s.domain}?`)) return;
+                                const sid = s.scan_id || s.id;
+                                api.delete(`/scan/${sid}`).then(() => {
+                                  setStats((prev: any) => ({
+                                    ...prev,
+                                    recent_scans: (prev?.recent_scans || []).filter((x: any) => (x.scan_id || x.id) !== sid),
+                                    all_scans: (prev?.all_scans || []).filter((x: any) => (x.scan_id || x.id) !== sid),
+                                  }));
+                                }).catch(() => alert("Delete failed."));
                               }}
                               className="text-sm text-lattice-crit hover:text-lattice-crit/80"
                             >
