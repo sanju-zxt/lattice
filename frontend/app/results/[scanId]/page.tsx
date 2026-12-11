@@ -7,6 +7,19 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
 } from "recharts";
 
+function elapsedSince(iso?: string | null) {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  const sec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (sec < 60) return `${sec}s elapsed`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m < 60) return `${m}m ${s}s elapsed`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}m elapsed`;
+}
+
 const riskBand = (score: number) => {
   if (score >= 80) return { label: "critical", cls: "pill-crit" };
   if (score >= 50) return { label: "high", cls: "pill-warn" };
@@ -32,6 +45,7 @@ export default function ResultsPage() {
   const scanId = params?.scanId;
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [nowTick, setNowTick] = useState(0);
 
   useEffect(() => {
     if (scanId) {

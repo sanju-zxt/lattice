@@ -4,6 +4,19 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import api from "@/lib/api";
 
+function elapsedSince(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  const sec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (sec < 60) return `${sec}s elapsed`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m < 60) return `${m}m ${s}s elapsed`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}m elapsed`;
+}
+
 const statusClass = (status: string) => {
   switch (status) {
     case "completed":
@@ -29,6 +42,7 @@ export default function ScansPage() {
   const [scans, setScans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [nowTick, setNowTick] = useState(0);
   const [filters, setFilters] = useState({
     status: "",
     domain: "",
@@ -65,6 +79,13 @@ export default function ScansPage() {
     fetchScans();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
+
+  useEffect(() => {
+    const hasActive = scans.some((s: any) => s.status === "running" || s.status === "pending");
+    if (!hasActive) return;
+    const id = setInterval(() => setNowTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [scans]);
 
   const handleFilterChange = (key: string, value: string) => {
     setFilters((prev) => ({ ...prev, [key]: value, page: 1 }));
@@ -214,7 +235,14 @@ export default function ScansPage() {
                               <span className="text-lattice-dim">-</span>
                             )}
                           </td>
-                          <td><span className={`pill ${statusClass(s.status)}`}>{s.status}</span></td>
+                          <td>
+                            <span className={`pill ${statusClass(s.status)}`}>{s.status}</span>
+                            {(s.status === "running" || s.status === "pending") && (
+                              <div className="text-[11px] text-lattice-cyan/90 mt-1 font-mono" title="Time since scan started/created">
+                                ⏱ {elapsedSince(s.started_at || s.created_at)}
+                              </div>
+                            )}
+                          </td>
                           <td className="tnum">{s.findings_count ?? s.total_assets ?? 0}</td>
                           <td>
                             {isQuantumVuln ? (

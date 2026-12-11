@@ -226,14 +226,15 @@ def _executive_summary(scan, findings, risk_score, counts, styles):
 
     # Risk overview paragraph
     total_findings = len(findings)
-    quantum_vuln = sum(1 for f in findings if f.quantum_vulnerable)
+    quantum_vuln = sum(1 for f in findings if getattr(f, "quantum_vulnerable", False))
 
     elements.append(Paragraph(
-        f"This report presents the results of a post-quantum cryptography (PQC) readiness assessment "
-        f"conducted on <b>{scan.domain}</b>. The scan identified <b>{total_findings} cryptographic assets</b>, "
-        f"of which <b>{quantum_vuln} are vulnerable to quantum attacks</b> via Shor's or Grover's algorithms. "
-        f"The overall quantum-risk score is <b><font color='#{_risk_color(risk_score).hexval()[2:]}'>{risk_score} / 100</font></b> "
-        f"({_risk_label(risk_score)}).",
+        f"This report presents results of a post-quantum cryptography (PQC) readiness assessment "
+        f"for <b>{scan.domain}</b> (scan ID {str(scan.id)[:8]}…). Findings below are <b>what the automated scanners recorded</b> "
+        f"for this run (TLS/certificate/network and any enabled modules); assets not observed by the scanners are not listed. "
+        f"The scan recorded <b>{total_findings} finding row(s)</b>; <b>{quantum_vuln}</b> are flagged as quantum-vulnerable by the assessment logic "
+        f"(Shor/Grover impact as modeled). The overall quantum-risk score is <b><font color='#{_risk_color(risk_score).hexval()[2:]}'>{risk_score} / 100</font></b> "
+        f"({_risk_label(risk_score)}). This report is a point-in-time technical aid—not a formal certification—and should be validated against your full asset inventory.",
         styles["body"],
     ))
 
@@ -301,10 +302,15 @@ def _technical_findings(findings, styles):
     elements.append(Paragraph("2. Technical Findings", styles["h1"]))
 
     if not findings:
-        elements.append(Paragraph("No cryptographic findings detected.", styles["body"]))
+        elements.append(Paragraph(
+            "No cryptographic findings were recorded for this scan. This does not prove absence of cryptography—"
+            "it means the enabled scanners did not emit reportable items for the scanned target in this run "
+            "(unreachable host, no exposed TLS details observed, or module not run). Re-run with Network/TLS and "
+            "Certificate checks enabled against a reachable host, and complement with code/container/SBOM analysis as needed.",
+            styles["body"],
+        ))
         return elements
 
-    # Table headers
     headers = [
         Paragraph("Severity", styles["table_header"]),
         Paragraph("Algorithm", styles["table_header"]),
@@ -318,15 +324,17 @@ def _technical_findings(findings, styles):
 
     rows = [headers]
     for f in findings:
+        qv = getattr(f, "quantum_vulnerable", False)
+        qa = getattr(f, "quantum_algorithm", None) or ("Yes" if qv else "No/assessed-safe per model")
         rows.append([
-            _risk_badge(f.risk_level, styles),
-            Paragraph(f.algorithm or "N/A", styles["table_cell"]),
-            Paragraph(f.asset_type or "N/A", styles["table_cell"]),
-            Paragraph((f.location or "N/A")[:50], styles["table_cell"]),
-            Paragraph(f.quantum_algorithm or ("Yes" if f.quantum_vulnerable else "No"), styles["table_cell_center"]),
-            Paragraph(f.break_year_estimate or "Unknown", styles["table_cell_center"]),
-            Paragraph(f.recommended_fix or "Migrate to PQC", styles["table_cell"]),
-            Paragraph(f"{f.effort_days}d" if f.effort_days else "TBD", styles["table_cell_center"]),
+            _risk_badge(getattr(f, "risk_level", "low"), styles),
+            Paragraph(getattr(f, "algorithm", None) or "Unknown", styles["table_cell"]),
+            Paragraph(getattr(f, "asset_type", None) or "N/A", styles["table_cell"]),
+            Paragraph((getattr(f, "location", None) or "N/A")[:50], styles["table_cell"]),
+            Paragraph(qa, styles["table_cell_center"]),
+            Paragraph(getattr(f, "break_year_estimate", None) or "Unknown", styles["table_cell_center"]),
+            Paragraph(getattr(f, "recommended_fix", None) or "Migrate to PQC / review algorithm policy", styles["table_cell"]),
+            Paragraph(f"{getattr(f, 'effort_days', None)}d" if getattr(f, "effort_days", None) else "TBD", styles["table_cell_center"]),
         ])
 
     col_widths = [18 * mm, 28 * mm, 22 * mm, 45 * mm, 22 * mm, 18 * mm, 45 * mm, 15 * mm]
@@ -343,14 +351,18 @@ def _technical_findings(findings, styles):
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]
 
-    # Color severity column by risk level
     for i, f in enumerate(findings, start=1):
-        bg = _severity_bg(f.risk_level)
+        bg = _severity_bg(getattr(f, "risk_level", "low"))
         style_cmds.append(("BACKGROUND", (0, i), (-1, i), bg))
 
     table.setStyle(TableStyle(style_cmds))
     elements.append(table)
-
+    elements.append(Spacer(1, 6))
+    elements.append(Paragraph(
+        "Method note: classifications and quantum flags reflect the platform’s deterministic models and scanner outputs for this run. "
+        "Validate against vendor docs and full protocol captures for compliance decisions.",
+        styles["small"],
+    ))
     return elements
 
 
