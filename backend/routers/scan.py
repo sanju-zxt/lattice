@@ -248,10 +248,12 @@ def get_scan_status(
         "domain": scan.domain,
         "status": scan.status,
         "risk_score": scan.risk_score,
-        "network_progress": scan.network_progress or 0,
-        "code_progress": scan.code_progress or 0,
-        "cert_progress": scan.cert_progress or 0,
-        "container_progress": scan.container_progress or 0,
+        "network_progress": float(scan.network_progress or 0),
+        "code_progress": float(scan.code_progress or 0),
+        "cert_progress": float(scan.cert_progress or 0),
+        "container_progress": float(scan.container_progress or 0),
+        "started_at": scan.started_at.isoformat() if scan.started_at else None,
+        "created_at": scan.created_at.isoformat() if scan.created_at else None,
         "completed_at": scan.completed_at.isoformat() if scan.completed_at else None,
     }
 

@@ -64,6 +64,7 @@ class Scan(Base):
     code_progress = Column(Float, default=0)
     cert_progress = Column(Float, default=0)
     container_progress = Column(Float, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
     started_at = Column(DateTime, default=datetime.utcnow)
     completed_at = Column(DateTime, nullable=True)
     user = relationship("User", back_populates="scans")

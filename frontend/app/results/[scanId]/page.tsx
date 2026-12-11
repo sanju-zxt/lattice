@@ -61,9 +61,36 @@ export default function ResultsPage() {
   };
 
   const downloadPDF = async () => {
-    const { data } = await api.get(`/reports/${scanId}/pdf`, { responseType: "blob" });
-    const url = URL.createObjectURL(data);
-    const a = document.createElement("a"); a.href = url; a.download = `lattice-report-${scanId}.pdf`; a.click();
+    try {
+      const res = await api.get(`/reports/${scanId}/pdf`, { responseType: "blob" });
+      const ct = String(res.headers?.["content-type"] || "");
+      if (ct.includes("application/json")) {
+        const text = await (res.data as Blob).text();
+        let msg = "PDF download failed.";
+        try { msg = JSON.parse(text).detail || msg; } catch {}
+        alert(msg);
+        return;
+      }
+      const url = URL.createObjectURL(res.data as Blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `lattice-report-${scanId}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      const b = e?.response?.data;
+      if (b instanceof Blob) {
+        try {
+          const text = await b.text();
+          const j = JSON.parse(text);
+          alert(j.detail || "PDF download failed.");
+        } catch {
+          alert("PDF download failed.");
+        }
+      } else {
+        alert(e?.response?.data?.detail || e?.message || "PDF download failed.");
+      }
+    }
   };
 
   if (loading) return (
@@ -124,11 +151,21 @@ export default function ResultsPage() {
                 </span>
               </span>
               {(data.status === "running" || data.status === "pending") && (
-                <span className="text-lattice-cyan font-mono">⏱ {elapsedSince(data.started_at || data.created_at)} (scan in progress…)</span>
+                <span className="text-lattice-cyan font-mono">⏱ Elapsed {elapsedSince(data.started_at || data.created_at)} — scanning in progress</span>
               )}
               <span className="text-lattice-dim">·</span>
               <span className="tnum text-lattice-dim">{data.scan_id}</span>
             </div>
+            {(data.status === "running" || data.status === "pending") && (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 max-w-xl">
+                {[["Network/TLS", data.network_progress], ["Certificates", data.cert_progress], ["Code", data.code_progress], ["Containers", data.container_progress]].map(([label, v]) => (
+                  <div key={String(label)} className="text-xs">
+                    <div className="flex justify-between text-lattice-muted mb-1"><span>{label}</span><span className="tnum">{Number(v||0)}%</span></div>
+                    <div className="h-1.5 rounded bg-lattice-line overflow-hidden"><div className="h-full bg-lattice-cyan transition-all" style={{width: `${Math.min(100, Number(v||0))}%`}} /></div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={downloadCBOM} className="btn btn-ghost">Download CBOM</button>
