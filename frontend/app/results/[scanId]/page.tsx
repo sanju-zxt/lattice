@@ -314,9 +314,15 @@ export default function ResultsPage() {
               </table>
             </div>
           ) : (
-            <p className="px-5 py-12 text-center text-sm text-lattice-muted">
-              No findings recorded for this scan.
-            </p>
+            <div className="px-5 py-12 text-center text-sm text-lattice-muted max-w-2xl mx-auto">
+              <p className="font-medium text-lattice-text">No findings recorded for this scan.</p>
+              <p className="mt-2 text-xs text-lattice-dim">
+                Domain: <span className="font-mono">{data.domain || "—"}</span> · Status: {data.status || "—"} · Assets assessed: {data.total_assets || 0}
+              </p>
+              <p className="mt-3 text-xs text-lattice-dim">
+                Scanners ran but returned no reportable TLS/cert/code/container findings for this target from the current backend. Try a specific test host like <span className="font-mono">expired.badssl.com</span> with Network/TLS and Certificates enabled, then run a new scan.
+              </p>
+            </div>
           )}
         </section>
       </div>
