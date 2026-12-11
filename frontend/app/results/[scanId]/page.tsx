@@ -118,11 +118,14 @@ export default function ResultsPage() {
             <h1 className="text-2xl md:text-3xl font-semibold tracking-tight break-all">{data.domain}</h1>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-xs text-lattice-muted">
               <span>
-                Completed{" "}
+                {data.status === "completed" ? "Completed " : data.status === "running" || data.status === "pending" ? "Started " : "Updated "}
                 <span className="tnum">
-                  {data.completed_at ? new Date(data.completed_at).toLocaleString() : "—"}
+                  {data.completed_at ? new Date(data.completed_at).toLocaleString() : data.created_at ? new Date(data.created_at).toLocaleString() : "—"}
                 </span>
               </span>
+              {(data.status === "running" || data.status === "pending") && (
+                <span className="text-lattice-cyan font-mono">⏱ {elapsedSince(data.started_at || data.created_at)} (scan in progress…)</span>
+              )}
               <span className="text-lattice-dim">·</span>
               <span className="tnum text-lattice-dim">{data.scan_id}</span>
             </div>
